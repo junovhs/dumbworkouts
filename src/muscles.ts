@@ -10,7 +10,7 @@
     ["midChest", "Chest", "Pectoralis major, sternal head", "chest", 1, "chest", ["chest"], "Pushes the arms forward and brings them together. The main chest muscle in flat presses and flys."],
     ["upperChest", "Upper chest", "Pectoralis major, clavicular head", "chest", 2, "chest", ["chest"], "The top of the chest, below the collarbone. Works hardest when pressing up at an angle."],
     ["frontDelt", "Front shoulders", "Anterior deltoid", "shoulders", 2, "shoulders", ["front-deltoids"], "Raises the arm forward and overhead. Busy in every press."],
-    ["serratus", "Serratus anterior", "Serratus anterior", "shoulders", 3, "shoulders", [], "Slides your shoulder blade forward around your rib cage as you reach."],
+    ["serratus", "Serratus anterior", "Serratus anterior", "shoulders", 3, "shoulders", ["serratus"], "Slides your shoulder blade forward around your rib cage as you reach."],
     ["sideDelt", "Side shoulders", "Lateral deltoid", "shoulders", 2, "shoulders", ["front-deltoids"], "Lifts the arm out to the side. Gives the shoulders their width; presses barely reach it."],
     ["rearDelt", "Rear shoulders", "Posterior deltoid", "shoulders", 3, "back", ["back-deltoids"], "Pulls the arm back and out. Balances all the pushing and helps posture."],
     ["lats", "Lats", "Latissimus dorsi", "back", 1, "back", ["upper-back"], "Pulls the arms down and back toward the hips, as in rowing or pulling yourself up."],
