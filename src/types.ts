@@ -45,6 +45,8 @@ interface WorkoutDay {
   color: string;
   moves: string[];
   focus?: string;
+  weekday?: number;
+  prescription?: Record<string, { sets: number; reps: string }>;
   tpl?: string;
   custom?: string;
   menu?: boolean;
@@ -145,6 +147,7 @@ interface Window {
   STABILIZERS: Record<string, Stabilizer>;
   MUSCLE_MODEL: MuscleModel;
   DAYS: WorkoutDay[];
+  DEFAULT_DAYS: WorkoutDay[];
   RULES: string[];
   PRESENTER: Record<string, "m" | "f">;
   BODY_MAP: Record<"front" | "back", Array<[string, string[]]>>;

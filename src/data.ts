@@ -112,11 +112,35 @@ window.DAYS = [
     moves: ["gluteBridge", "deadBug", "suitcaseMarch", "birdDog", "russianTwist"] },
 ];
 
+const upperBody = {
+  title: "Workout A · Upper Body", color: "#8a5cf6",
+  moves: ["floorPress", "bentOverRow", "overheadPress"],
+  prescription: {
+    floorPress: { sets: 2, reps: "10–15 reps" },
+    bentOverRow: { sets: 2, reps: "10–15 reps" },
+    overheadPress: { sets: 1, reps: "8–12 reps" },
+  },
+};
+const lowerBody = {
+  title: "Workout B · Lower Body & Core", color: "#e8336b",
+  moves: ["gobletSquat", "rdl", "suitcaseMarch"],
+  prescription: {
+    gobletSquat: { sets: 2, reps: "12–20 reps" },
+    rdl: { sets: 2, reps: "12–20 reps" },
+    suitcaseMarch: { sets: 1, reps: "30 sec each side" },
+  },
+};
+window.DEFAULT_DAYS = [
+  { ...upperBody, n: 1, weekday: 1 },
+  { ...lowerBody, n: 2, weekday: 2 },
+  { ...upperBody, n: 3, weekday: 4 },
+  { ...lowerBody, n: 4, weekday: 5 },
+];
+
 window.RULES = [
   "Good burn is the goal — not exhaustion",
-  "Stop each set with 2–3 reps left",
+  "Finish each set with 1–3 good reps left",
   "If form breaks, stop the set",
-  "Keep at least 1 rest day between strength workouts",
   "Sharp pain or dizziness = stop",
 ];
 

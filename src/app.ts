@@ -1,7 +1,7 @@
 /* Dumbbell Workouts — guided player. Compiled from TypeScript for browser delivery. */
 (() => {
   const $ = (id: string): UIElement => document.getElementById(id) as UIElement;
-  const EX = window.EXERCISES, DAYS = window.DAYS;
+  const EX = window.EXERCISES, DAYS = window.DEFAULT_DAYS;
 
   // ---------- persisted settings ----------
   // ?demo keeps its own sample data under "demo:" so it never touches the visitor's real progress.
@@ -96,11 +96,14 @@
     img.src = thumb(v);
   }
 
-  // ---------- program: your wizard plan, or the classic Days 1-4 ----------
+  // ---------- program ----------
   const PL = window.PLANNER;
   let plan = store.get<WorkoutPlan | null>("plan", null);
   const program = () => (plan ? plan.days : DAYS);
-  const progId = () => (plan ? plan.id : "classic");
+  const progId = () => (plan ? plan.id : "upper-lower");
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const dayLabel = (day: WorkoutDay) => day.weekday === undefined ? `Day ${day.n}` : weekdays[day.weekday];
+  const prescribedSets = (day: WorkoutDay) => day.moves.flatMap((k) => Array<string>(day.prescription[k].sets).fill(k));
   const savePlan = () => store.set("plan", plan);
   // "swap a couple each week" plans refresh on the first visit of a new week
   function refreshPlan() {
@@ -115,6 +118,11 @@
   // ---------- history ----------
   const history = (): WorkoutHistory[] => store.get<WorkoutHistory[]>("history", []);
   function suggestedDay() {
+    if (!plan) {
+      const pending = DAYS.filter((day) => !doneThisWeek(day.n));
+      const today = new Date().getDay() || 7;
+      return (pending.find((day) => day.weekday >= today) || pending[0] || DAYS[0]).n;
+    }
     const h = history(), id = progId(), len = program().length;
     const last = [...h].reverse().find((x) => typeof x.day === "number" && (x.prog || "classic") === id);
     return last ? (last.day % len) + 1 : 1;
@@ -206,7 +214,7 @@
   const FOCUS_LABEL = { balanced: "Balanced", booty: "Booty focus", lower: "Legs & butt", upper: "Upper body" };
   const LEVEL_LABEL = { new: "Brand new", back: "Getting back into it", regular: "Regular" };
   function planLines() {
-    if (!plan) return [["Now using", "Classic Days 1–4"], ["Answer", "4 quick taps"], ["Get", "workouts built for you"], ["Then", "it learns as you go"]];
+    if (!plan) return [["Schedule", "Mon A · Tue B · Thu A · Fri B"]];
     const a = plan.answers;
     return [["Level", LEVEL_LABEL[a.level]], ["Focus", FOCUS_LABEL[a.focus]], ["Per week", `${a.perWeek} days`],
       ["Dumbbells", ["None", "One", "A pair"][a.dumbbells]], ["Learned", `${favs().length} ♥ · ${nope().length} skipped`]];
@@ -224,11 +232,11 @@
       const art = `<div class="p-art"><img class="p-photo" alt=""><div class="p-vid"></div></div><div class="p-shade"></div><div class="p-gloss"></div>`;
       const days = program(), done = days.filter((x) => doneThisWeek(x.n)).length;
       p.innerHTML = d.plan ? `${art}
-        <div class="p-top"><span class="p-day">${plan ? "YOUR WEEK" : "CLASSIC DAYS"}</span>${done ? `<span class="p-last">✓ ${done} of ${days.length} this week</span>` : '<span class="p-next">UP NEXT</span>'}</div>
+        <div class="p-top"><span class="p-day">YOUR WEEK</span>${done ? `<span class="p-last">✓ ${done} of ${days.length} this week</span>` : '<span class="p-next">UP NEXT</span>'}</div>
         <div class="p-body">
           <h2 class="p-title">MY<br>PLAN</h2>
           <div class="p-meta"><span>${days.length} days</span><span>${plan ? FOCUS_LABEL[plan.answers.focus] : "Days 1–4"}</span></div>
-          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>Day ${x.n} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
+          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? "5 sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
           <button class="p-go">OPEN</button>
         </div>` : d.menu ? `${art}
         <div class="p-top"><span class="p-day">YOUR WAY</span></div>
@@ -835,7 +843,7 @@
   }
   function renderPlanView() {
     const days = program(), sug = suggestedDay(), done = days.filter((d) => doneThisWeek(d.n)).length;
-    $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order` : "Classic Days 1–4 · do them in order";
+    $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order` : "Rest on Wednesday, Saturday and Sunday · finish each set with 1–3 good reps left";
     $("pvWeekSub").innerHTML = `<b>${done}</b> of ${days.length} done this week`;
     $("pvWeekBar").style.setProperty("--p", `${(done / days.length) * 100}%`);
     $("pvDays").innerHTML = days.map((d, i) => {
@@ -843,11 +851,11 @@
       return `<article class="pv-day${dn ? " done" : ""}${i === pvFocus ? " focused" : ""}" data-i="${i}" style="--c:${d.color}">
         <div class="pv-art"><img alt="" data-k="${d.moves[0]}"><div class="pv-shade"></div>
           ${dn ? `<div class="pv-check" title="Done ${fmtDate(dn.date)}">✓</div>` : ""}
-          <div class="pv-top"><span class="pv-n">DAY ${d.n}</span>${dn ? `<span class="pv-when">${fmtDate(dn.date)}</span>` : d.n === sug ? '<span class="pv-next">UP NEXT</span>' : ""}</div>
+          <div class="pv-top"><span class="pv-n">${dayLabel(d)}</span>${dn ? `<span class="pv-when">${fmtDate(dn.date)}</span>` : d.n === sug ? '<span class="pv-next">UP NEXT</span>' : ""}</div>
           <h2>${d.title.replace(/ \+ /g, "<br>+ ")}</h2>
         </div>
-        <div class="pv-meta"><span>${d.moves.length} moves</span><span>~${estMinutes(d.moves.length, settings.rounds)} min</span><span>${dumbbellRange(d)}</span></div>
-        <ol class="pv-moves">${d.moves.map((k) => `<li>${EX[k].name}</li>`).join("")}</ol>
+        <div class="pv-meta"><span>${d.prescription ? prescribedSets(d).length + " sets" : d.moves.length + " moves"}</span><span>${d.prescription ? "10–15" : "~" + estMinutes(d.moves.length, settings.rounds)} min</span><span>${dumbbellRange(d)}</span></div>
+        <ol class="pv-moves">${d.moves.map((k) => `<li>${EX[k].name}${d.prescription ? ` · ${d.prescription[k].sets} × ${d.prescription[k].reps}` : ""}</li>`).join("")}</ol>
         <button class="pv-go">${dn ? "Do it again" : "Start"}</button>
       </article>`;
     }).join("");
@@ -858,6 +866,7 @@
       <span class="pv-edit-ic">${plan ? "✎" : "＋"}</span>
       <b>${plan ? "Edit your plan" : "Build your plan"}</b>
       <span>${plan ? planLines().map(([k, v]) => `${k}: ${v}`).join("<br>") : "Four quick questions and you get workouts built for you."}</span>`;
+    $("pvRounds").parentElement.classList.toggle("hidden", !plan);
     segmented($("pvRounds"), [[1, "1"], [2, "2"], [3, "3"]], settings.rounds, (r) => { settings.rounds = r; save("rounds"); renderPlanView(); });
   }
   function pvMove(dir: number) {
@@ -981,7 +990,7 @@
     focus = PLAN_INDEX; focusSet = true;
     wz = null;
     openPlanView();
-    flash("CLASSIC DAYS 1–4");
+    flash("DEFAULT WORKOUT PLAN");
   }
   // Live parts of the plan summary, redrawn while the Coverage slider is dragged (the slider itself stays put).
   function wzUpdate() {
@@ -1053,7 +1062,7 @@
         <div class="wz-skip"><span>Optional: leave out</span>${SKIPS.map(([f, label]) => `<button class="chip${a.skip.includes(f) ? " on" : ""}" data-f="${f}">${label}</button>`).join("")}</div>
         <div class="wz-actions">
           <button class="hud-btn" id="wzShuffle">↻ Reshuffle</button>
-          ${plan || history().length ? `<button class="hud-btn" id="wzClassic">Use classic Days 1–4</button>` : ""}
+          ${plan || history().length ? `<button class="hud-btn" id="wzClassic">Use default workout plan</button>` : ""}
           <button class="big-btn" id="wzSave">Save plan</button>
         </div>
         <p class="wz-learn">After each workout you'll rate how it felt, and ♥ or skip moves. The plan adjusts as you go.</p>
@@ -1096,7 +1105,7 @@
   function renderFeel(picked) {
     $("feelBtns").innerHTML = FEEL.map(([v, label], i) => `<button class="feel-btn${picked === v ? " on" : ""}" data-v="${v}">${label}</button>`).join("");
     $("feelBtns").querySelectorAll<UIElement>(".feel-btn").forEach((b) => (b.onclick = () => rateFeel(b.dataset.v)));
-    feelOffer = picked ? offerFor(picked) : null;
+    feelOffer = picked && !S.day.prescription ? offerFor(picked) : null;
     $("feelTip").innerHTML = feelOffer ? `${feelOffer.text} <button class="hud-btn" id="feelYes">${feelOffer.label}</button>` : picked === "right" ? "Nice. We'll keep it right here." : "";
     if (feelOffer) $("feelYes").onclick = acceptOffer;
   }
@@ -1140,7 +1149,7 @@
   const weekGoal = () => (plan ? plan.answers.perWeek : 4);
   // older history entries lack title/color: fill them from the classic days
   function entryInfo(x) {
-    const d = typeof x.day === "number" && !x.prog ? DAYS[x.day - 1] : null;
+    const d = typeof x.day === "number" && (!x.prog || x.prog === "classic") ? window.DAYS[x.day - 1] : null;
     return { title: x.title || (x.custom ? x.custom : d ? `Day ${d.n} · ${d.title}` : "Workout"), color: x.color || (d ? d.color : "#f5b82e") };
   }
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1277,7 +1286,7 @@
   // ---------- SESSION ----------
   let S: WorkoutSession | null = null;
   function buildSteps(day, rounds) {
-    const moves = day.moves, steps: WorkoutStep[] = [];
+    const moves = day.prescription ? prescribedSets(day) : day.moves, steps: WorkoutStep[] = [];
     steps.push({ type: "rest", label: "Get ready!", secs: READY_SECS, next: moves[0], round: 1, idx: 0 });
     for (let r = 1; r <= rounds; r++) {
       moves.forEach((k, i) => {
@@ -1296,7 +1305,8 @@
     const day = { ...d0, moves: [...d0.moves] }; // plan edits mid-workout don't reshuffle the running session
     unlockAudio();
     sfx("start");
-    S = { day, rounds: settings.rounds, steps: buildSteps(day, settings.rounds), i: 0, paused: false, started: Date.now(), spaceBlockUntil: Date.now() + 600 };
+    const rounds = day.prescription ? 1 : settings.rounds;
+    S = { day, rounds, steps: buildSteps(day, rounds), i: 0, paused: false, started: Date.now(), spaceBlockUntil: Date.now() + 600 };
     document.documentElement.style.setProperty("--accent", day.color);
     show("session");
     requestWakeLock();
@@ -1340,12 +1350,12 @@
     const key = isRest ? st.next : st.key;
     const e = EX[key];
     $("session").classList.toggle("resting", isRest);
-    $("tDay").textContent = S.day.custom ? S.day.custom : `Day ${S.day.n} · ${S.day.title}`;
-    $("tRound").textContent = `Round ${st.round} of ${S.rounds}`;
-    $("tMove").textContent = `Move ${st.idx + 1} of ${S.day.moves.length}`;
+    $("tDay").textContent = S.day.custom ? S.day.custom : `${dayLabel(S.day)} · ${S.day.title}`;
+    $("tRound").textContent = S.day.prescription ? "" : `Round ${st.round} of ${S.rounds}`;
+    $("tMove").textContent = S.day.prescription ? `Set ${st.idx + 1} of ${prescribedSets(S.day).length}` : `Move ${st.idx + 1} of ${S.day.moves.length}`;
     $("phase").textContent = isRest ? `${st.label} · up next` : "Now";
     $("exName").textContent = e.name;
-    $("exReps").textContent = e.reps;
+    $("exReps").textContent = S.day.prescription?.[key].reps ?? e.reps;
     $("badges").innerHTML = `<span class="badge db">${dumbbellText(e.dumbbells)}</span>` + e.primary.map((m) => `<span class="badge">${MUS[m].name}</span>`).join("");
     $("muscleCard").innerHTML = muscleCard(e);
     $("cues").innerHTML = e.cues.map((c) => `<li>${c}</li>`).join("");
@@ -1460,12 +1470,13 @@
     }
     beep(523, 0.15); setTimeout(() => beep(659, 0.15), 160); setTimeout(() => beep(784, 0.3), 320);
     endSession();
-    $("doneTitle").textContent = S.day.custom ? `${S.day.custom} done!` : plan ? `${S.day.title} done!` : `Day ${S.day.n} done!`;
+    $("doneTitle").textContent = `${S.day.title} done!`;
     const mins = Math.max(1, Math.round((Date.now() - S.started) / 60000));
-    $("doneSub").textContent = `${S.rounds} round${S.rounds > 1 ? "s" : ""} of ${S.day.title} in about ${mins} minute${mins > 1 ? "s" : ""}.`;
+    const amount = S.day.prescription ? `${prescribedSets(S.day).length} sets` : `${S.rounds} round${S.rounds > 1 ? "s" : ""}`;
+    $("doneSub").textContent = `${amount} in about ${mins} minute${mins > 1 ? "s" : ""}.`;
     const st = streak();
     const nx = program()[suggestedDay() - 1];
-    $("doneNext").textContent = `${st > 1 ? `🔥 ${st}-day streak · ` : ""}Next time: Day ${nx.n} — ${nx.title}`;
+    $("doneNext").textContent = `${st > 1 ? `🔥 ${st}-day streak · ` : ""}Next time: ${dayLabel(nx)} · ${nx.title}`;
     if (!S.day.custom) focus = PLAN_INDEX;
     renderFeel(null);
     show("done");
