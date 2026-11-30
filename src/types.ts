@@ -1,6 +1,10 @@
 /** Shared domain types for the browser app. */
 type VideoShape = "tall" | "wide";
-interface ExerciseVideo { id: string; shape: VideoShape }
+interface ExerciseVideo {
+  id: string;
+  shape: VideoShape;
+  clip?: { startSeconds: number; endSeconds: number };
+}
 interface Exercise {
   name: string;
   dumbbells: number;
@@ -93,7 +97,6 @@ interface WorkoutSettings {
   rounds: number;
   rest: number;
   beeps: boolean;
-  sound: boolean;
   coach: "any" | "f" | "m";
 }
 interface WorkoutHistory {
@@ -161,6 +164,11 @@ interface Window {
 declare namespace YT {
   interface PlayerEvent { target: Player }
   interface StateEvent extends PlayerEvent { data: number }
+  interface VideoSource {
+    videoId: string;
+    startSeconds?: number;
+    endSeconds?: number;
+  }
   interface PlayerOptions {
     host?: string;
     videoId?: string;
@@ -176,12 +184,11 @@ declare namespace YT {
     playVideo(): void;
     pauseVideo(): void;
     stopVideo(): void;
-    loadVideoById(id: string): void;
-    cueVideoById(id: string): void;
+    loadVideoById(source: VideoSource): void;
+    cueVideoById(source: VideoSource): void;
     seekTo(seconds: number, allowSeekAhead: boolean): void;
+    getCurrentTime(): number;
     mute(): void;
-    unMute(): void;
-    setVolume(volume: number): void;
     destroy(): void;
   }
   const PlayerState: { PLAYING: number; ENDED: number };

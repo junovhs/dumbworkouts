@@ -60,7 +60,6 @@
     rounds: store.get("rounds", 1),
     rest: store.get("rest", 30),
     beeps: store.get("beeps", true),
-    sound: store.get("sound", false),
     coach: store.get("coach", "any"),   // videos by: "any" | "f" (women) | "m" (men)
   };
   const save = (k: keyof WorkoutSettings) => store.set(k, settings[k]);
@@ -90,7 +89,16 @@
   // Best video for a tall preview panel: the chosen one if vertical, else any vertical option.
   function previewVideo(key) {
     const cur = currentVideo(key);
-    return cur.shape === "tall" ? cur : videoOptions(key).find((v) => v.shape === "tall") || cur;
+    return cur.clip || cur.shape === "tall" ? cur : videoOptions(key).find((v) => v.shape === "tall") || cur;
+  }
+  const videoSource = (video: ExerciseVideo): YT.VideoSource => ({ videoId: video.id, ...video.clip });
+  function rewindVideo(target: YT.Player, video: ExerciseVideo) {
+    target.seekTo(video.clip?.startSeconds ?? 0, true);
+    target.playVideo();
+  }
+  // YouTube drops endSeconds after a seek. Keep the same bound on later repeats.
+  function repeatClip(target: YT.Player, video: ExerciseVideo | null) {
+    if (video?.clip && target.getCurrentTime() >= video.clip.endSeconds) rewindVideo(target, video);
   }
   function thumb(v) {
     return v.shape === "tall" ? `https://i.ytimg.com/vi/${v.id}/oar2.jpg` : `https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg`;
@@ -1241,8 +1249,12 @@
 
   // ---------- start-screen preview player (focused panel only) ----------
   let preview: YT.Player | null = null, previewTimer: number | null = null, previewIdx = 0, previewGen = 0;
+  let previewSelection: ExerciseVideo | null = null, previewPlaying = false;
   function stopPreview() {
     clearTimeout(previewTimer);
+    previewTimer = null;
+    previewPlaying = false;
+    previewSelection = null;
     previewGen++;
     if (preview) { try { preview.destroy(); } catch {} preview = null; }
     document.querySelectorAll<UIElement>(".p-vid").forEach((v) => { v.innerHTML = ""; v.classList.remove("live"); });
@@ -1260,22 +1272,35 @@
       if (gen !== previewGen) return;
       const holder = document.createElement("div");
       p.querySelector<UIElement>(".p-vid").appendChild(holder);
+      previewSelection = previewVideo(day.moves[0]);
       preview = new YT.Player(holder, {
         host: "https://www.youtube-nocookie.com",
-        videoId: previewVideo(day.moves[0]).id,
-        playerVars: { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0, loop: 1, playlist: previewVideo(day.moves[0]).id },
+        playerVars: { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
         events: {
-          onReady: (ev) => { if (gen === previewGen) { ev.target.mute(); ev.target.playVideo(); } },
+          onReady: (ev) => {
+            if (gen !== previewGen) return;
+            ev.target.mute();
+            ev.target.loadVideoById(videoSource(previewSelection));
+          },
           onStateChange: (ev) => {
             if (gen !== previewGen) return;
             const vid = p.querySelector(".p-vid");
-            if (ev.data === YT.PlayerState.PLAYING) {
-              // let YouTube's title overlay fade before revealing
-              setTimeout(() => { if (gen === previewGen) vid.classList.add("live"); }, 900);
-              clearTimeout(previewTimer);
-              previewTimer = setTimeout(() => cyclePreview(gen, p, day), PREVIEW_SECS * 1000);
+            previewPlaying = ev.data === YT.PlayerState.PLAYING;
+            if (previewPlaying) {
+              ev.target.mute();
+              if (previewTimer === null) {
+                const index = previewIdx;
+                setTimeout(() => { if (gen === previewGen && index === previewIdx) vid.classList.add("live"); }, 900);
+                if (day.moves.length > 1) previewTimer = setTimeout(() => cyclePreview(gen, p, day), PREVIEW_SECS * 1000);
+              }
             }
-            if (ev.data === YT.PlayerState.ENDED) ev.target.seekTo(0, true);
+            if (ev.data === YT.PlayerState.ENDED) {
+              rewindVideo(ev.target, previewSelection);
+            }
+          },
+          onError: () => {
+            if (gen !== previewGen || day.moves.length < 2 || previewTimer !== null) return;
+            previewTimer = setTimeout(() => cyclePreview(gen, p, day), PREVIEW_SECS * 1000);
           },
         },
       });
@@ -1289,7 +1314,10 @@
     vid.classList.remove("live");
     setImg(p.querySelector(".p-photo") as HTMLImageElement, v);
     markPreviewMove(p, previewIdx);
-    setTimeout(() => { if (gen === previewGen && preview) preview.loadVideoById(v.id); }, 350);
+    previewTimer = null;
+    previewPlaying = false;
+    previewSelection = v;
+    preview.loadVideoById(videoSource(v));
   }
   function markPreviewMove(p: HTMLElement, j: number) {
     p.querySelectorAll<HTMLElement>(".p-moves li").forEach((li) => li.classList.toggle("on", +li.dataset.j === j));
@@ -1421,7 +1449,9 @@
     const now = performance.now();
     const dt = (now - lastTick) / 1000;
     lastTick = now;
+    if (view === "home" && previewPlaying) repeatClip(preview, previewSelection);
     if (view === "session" && S) {
+      if (sessionPlaying && !S.paused) repeatClip(player, sessionSelection);
       if (!S.paused && S.remaining !== null) {
         S.remaining -= dt;
         const whole = Math.ceil(S.remaining);
@@ -1516,7 +1546,8 @@
   // ---------- YouTube ----------
   let ytResolve!: () => void;
   const ytReady = new Promise<void>((r) => (ytResolve = r));
-  let player: YT.Player | null = null, playerReady = false, pendingVideo: ExerciseVideo | null = null;
+  let player: YT.Player | null = null, playerReady = false, sessionPlaying = false;
+  let sessionSelection: ExerciseVideo | null = null;
   window.onYouTubeIframeAPIReady = () => {
     if (player) return;
     ytResolve();
@@ -1524,14 +1555,20 @@
       host: "https://www.youtube-nocookie.com",
       playerVars: { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
       events: {
-        onReady: () => {
+        onReady: (ev) => {
           playerReady = true;
-          applySound();
-          if (pendingVideo) { const v = pendingVideo; pendingVideo = null; playVideo(v); }
+          ev.target.mute();
+          if (sessionSelection && view === "session") playVideo(sessionSelection);
         },
         onStateChange: (ev) => {
-          if (ev.data === YT.PlayerState.ENDED) { player.seekTo(0, true); if (!S || !S.paused) player.playVideo(); }
-          if (ev.data === YT.PlayerState.PLAYING) $("videoError").classList.add("hidden");
+          sessionPlaying = ev.data === YT.PlayerState.PLAYING;
+          if (ev.data === YT.PlayerState.ENDED && view === "session" && sessionSelection && !S.paused) {
+            rewindVideo(ev.target, sessionSelection);
+          }
+          if (sessionPlaying) {
+            ev.target.mute();
+            $("videoError").classList.add("hidden");
+          }
         },
         onError: () => $("videoError").classList.remove("hidden"),
       },
@@ -1545,19 +1582,15 @@
     const v = currentVideo(key);
     $("videoBox").className = "video-box " + (v.shape === "tall" ? "tall" : "wide");
     $("videoError").classList.add("hidden");
-    if (!playerReady) { pendingVideo = v; return; }
-    playVideo(v);
+    sessionSelection = v;
+    sessionPlaying = false;
+    if (playerReady) playVideo(v);
   }
   function playVideo(v) {
-    if (S && S.paused) player.cueVideoById(v.id);
-    else player.loadVideoById(v.id);
+    player.mute();
+    if (S && S.paused) player.cueVideoById(videoSource(v));
+    else player.loadVideoById(videoSource(v));
   }
-  function applySound() {
-    $("soundIc").textContent = settings.sound ? "🔊" : "🔇";
-    if (!playerReady) return;
-    if (settings.sound) { player.unMute(); player.setVolume(80); } else player.mute();
-  }
-  function toggleSound() { settings.sound = !settings.sound; save("sound"); applySound(); }
   function otherVideo() {
     if (!currentKey) return;
     nextVideo(currentKey);
@@ -1662,7 +1695,7 @@
     }
     const map = {
       Enter: next, ArrowRight: next, ArrowLeft: back, Backspace: back,
-      f: toggleFullscreen, F: toggleFullscreen, m: toggleSound, M: toggleSound, v: otherVideo, V: otherVideo, Escape: quit,
+      f: toggleFullscreen, F: toggleFullscreen, v: otherVideo, V: otherVideo, Escape: quit,
       h: favCurrent, H: favCurrent, x: nopeCurrent, X: nopeCurrent,
     };
     if (map[k]) { e.preventDefault(); map[k](); }
@@ -1750,7 +1783,6 @@
   $("pauseBtn").onclick = togglePause;
   $("nextBtn").onclick = next;
   $("backBtn").onclick = back;
-  $("soundBtn").onclick = toggleSound;
   $("altBtn").onclick = otherVideo;
   $("fsBtn").onclick = toggleFullscreen;
   $("favBtn").onclick = favCurrent;

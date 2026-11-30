@@ -1,16 +1,22 @@
 // All workout content lives here. Edit freely.
 // video: main YouTube id. alts: backups ("Try another video" cycles through them).
 // shape: "tall" = vertical short (9:16), "wide" = normal video (16:9).
+// Clip boundaries select the demonstration, including in previews and on replays.
+const demoClip = (id: string, shape: VideoShape, startSeconds: number, endSeconds: number): ExerciseVideo =>
+  ({ id, shape, clip: { startSeconds, endSeconds } });
+
 window.EXERCISES = {
   gobletSquat: {
     name: "Goblet Squat", dumbbells: 1, reps: "10–12 reps",
     cues: ["Hold 1 dumbbell at your chest", "Sit down and back", "Lower slowly, about 3 seconds"],
-    video: { id: "lRYBbchqxtI", shape: "tall" }, alts: [{ id: "7-80HiXX1K8", shape: "tall" }, { id: "CkFzgR55gho", shape: "wide" }],
+    video: demoClip("lRYBbchqxtI", "tall", 18, 20.6),
+    alts: [demoClip("7-80HiXX1K8", "tall", 8, 15), demoClip("CkFzgR55gho", "wide", 80, 85.5)],
   },
   rdl: {
     name: "Romanian Deadlift", dumbbells: 2, reps: "10–12 reps",
     cues: ["Hold both dumbbells in front", "Push hips back", "Soft knees, flat back"],
-    video: { id: "vnEANU7BqqY", shape: "tall" }, alts: [{ id: "hu3jRvTc_po", shape: "tall" }, { id: "5WxMW-Fu5KU", shape: "wide" }],
+    video: demoClip("vnEANU7BqqY", "tall", 20, 24.8),
+    alts: [demoClip("hu3jRvTc_po", "tall", 4.4, 8.4), demoClip("5WxMW-Fu5KU", "wide", 10, 17.5)],
   },
   reverseLunge: {
     name: "Reverse Lunge", dumbbells: 2, reps: "8 reps each leg",
@@ -26,18 +32,26 @@ window.EXERCISES = {
   suitcaseMarch: {
     name: "Suitcase March", dumbbells: 1, reps: "30 sec each side", timed: { seconds: 30, sides: ["Dumbbell in LEFT hand", "Dumbbell in RIGHT hand"] },
     cues: ["Hold 1 dumbbell at your side", "March slowly", "Stand tall, shoulders level"],
-    video: { id: "TLjp2UAl1JQ", shape: "wide" }, alts: [{ id: "LhX0EnTvPE4", shape: "wide" }, { id: "MJy2__aHv2Y", shape: "tall" }, { id: "DeMrcRuwsQg", shape: "tall" }, { id: "PaxSuVXsQls", shape: "wide" }],
+    video: demoClip("TLjp2UAl1JQ", "wide", 15, 25),
+    alts: [
+      demoClip("LhX0EnTvPE4", "wide", 9, 19),
+      demoClip("MJy2__aHv2Y", "tall", 5, 11.5),
+      demoClip("DeMrcRuwsQg", "tall", 4.2, 11.4),
+      demoClip("PaxSuVXsQls", "wide", 1, 8.2),
+    ],
   },
   floorPress: {
     name: "Dumbbell Floor Press", dumbbells: 2, reps: "10–12 reps",
     cues: ["1 dumbbell in each hand", "Press straight up", "Elbows about 45°"],
-    video: { id: "UBmpZ7l5Nlk", shape: "tall" }, alts: [{ id: "T0Y3OBF1bNI", shape: "wide" }, { id: "_KwWsz38j6M", shape: "wide" }],
+    video: demoClip("UBmpZ7l5Nlk", "tall", 27.5, 34),
+    alts: [demoClip("T0Y3OBF1bNI", "wide", 2.4, 8.7), demoClip("_KwWsz38j6M", "wide", 10, 20)],
   },
   overheadPress: {
     name: "Dumbbell Overhead Press", dumbbells: 2, reps: "8–10 reps",
     cues: ["Start at shoulders", "Press overhead", "Keep ribs down"],
     tip: "Too hard? Do 1 dumbbell at a time",
-    video: { id: "wO0l5jW2NtQ", shape: "tall" }, alts: [{ id: "UcakkCPy-rk", shape: "tall" }, { id: "ldABahTUB0U", shape: "tall" }],
+    video: demoClip("wO0l5jW2NtQ", "tall", 22, 28.2),
+    alts: [demoClip("UcakkCPy-rk", "tall", 1, 10.5), demoClip("ldABahTUB0U", "tall", 21.8, 26.4)],
   },
   lateralRaise: {
     name: "Lateral Raise", dumbbells: 2, reps: "10–12 reps",
@@ -58,7 +72,12 @@ window.EXERCISES = {
   bentOverRow: {
     name: "Bent-Over Row", dumbbells: 2, reps: "10–12 reps",
     cues: ["Flat back, hinge at hips", "Drive elbows toward hips"],
-    video: { id: "K0lda9eQfNo", shape: "tall" }, alts: [{ id: "vN8xskk-7G8", shape: "tall" }, { id: "6gvmcqr226U", shape: "wide" }, { id: "IOOLhrkN_NI", shape: "tall" }],
+    video: demoClip("K0lda9eQfNo", "tall", 0, 3.8),
+    alts: [
+      demoClip("vN8xskk-7G8", "tall", 53, 57.8),
+      demoClip("6gvmcqr226U", "wide", 2, 10),
+      demoClip("IOOLhrkN_NI", "tall", 15, 21),
+    ],
   },
   oneArmRow: {
     name: "One-Arm Row (no bench)", dumbbells: 1, reps: "10 reps each side",
