@@ -53,6 +53,13 @@ window.EXERCISES = {
     video: demoClip("wO0l5jW2NtQ", "tall", 22, 28.2),
     alts: [demoClip("UcakkCPy-rk", "tall", 1, 10.5), demoClip("ldABahTUB0U", "tall", 21.8, 26.4)],
   },
+  serratusPunch: {
+    name: "Dumbbell Serratus Punch", dumbbells: 2, reps: "10–15 reps", pattern: "push",
+    cues: ["Lie on your back with light dumbbells above your shoulders", "Keep your elbows still and reach toward the ceiling", "Let your shoulder blades settle back down slowly"],
+    tip: "Use light dumbbells. The reach is small.",
+    video: demoClip("_WtiE3R-MLk", "wide", 11, 22),
+    alts: [],
+  },
   lateralRaise: {
     name: "Lateral Raise", dumbbells: 2, reps: "10–12 reps",
     cues: ["Soft elbows", "Raise to shoulder height", "Lower slowly"],
@@ -133,11 +140,12 @@ window.DAYS = [
 
 const upperBody = {
   title: "Workout A · Upper Body", color: "#8a5cf6",
-  moves: ["floorPress", "bentOverRow", "overheadPress"],
+  moves: ["floorPress", "bentOverRow", "overheadPress", "serratusPunch"],
   prescription: {
     floorPress: { sets: 2, reps: "10–15 reps" },
     bentOverRow: { sets: 2, reps: "10–15 reps" },
     overheadPress: { sets: 1, reps: "8–12 reps" },
+    serratusPunch: { sets: 1, reps: "10–15 reps" },
   },
 };
 const lowerBody = {

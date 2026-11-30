@@ -58,14 +58,11 @@
   }
   const settings: WorkoutSettings = {
     rounds: store.get("rounds", 1),
-    rest: store.get("rest", 30),
     beeps: store.get("beeps", true),
     coach: store.get("coach", "any"),   // videos by: "any" | "f" (women) | "m" (men)
   };
   const save = (k: keyof WorkoutSettings) => store.set(k, settings[k]);
 
-  const READY_SECS = 10;      // "get ready" before the first move
-  const ROUND_REST = 60;      // rest between rounds
   const PREVIEW_SECS = 7;     // how long each move previews on the start screen
 
   // ---------- video choice per exercise ----------
@@ -200,8 +197,7 @@
   // ---------- HOME: 3D carousel ----------
   const dumbbellText = (n) => (n === 0 ? "No weight" : n === 1 ? "1 dumbbell" : "2 dumbbells");
   // rough length: ~70 s per move (both sides, setup) plus rests
-  const estMinutes = (moves, rounds, rest = settings.rest) =>
-    Math.max(1, Math.round((moves * rounds * (70 + rest) - rest + (rounds - 1) * (Math.max(rest, ROUND_REST) - rest) + READY_SECS) / 60));
+  const estMinutes = (moves: number, rounds: number) => Math.max(1, Math.round(moves * rounds * 70 / 60));
   const minutesFor = (r, moves = 5) => `~${estMinutes(moves, r)} min`;
   function dumbbellRange(day) {
     const ns = day.moves.map((k) => EX[k].dumbbells).filter((n) => n > 0);
@@ -252,7 +248,7 @@
         <div class="p-body">
           <h2 class="p-title">MY<br>PLAN</h2>
           <div class="p-meta"><span>${days.length} days</span><span>${plan ? FOCUS_LABEL[plan.answers.focus] : "Days 1–4"}</span></div>
-          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? "5 sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
+          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? prescribedSets(x).length + " sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
           <button class="p-go">OPEN</button>
         </div>` : d.menu ? `${art}
         <div class="p-top"><span class="p-day">YOUR WAY</span></div>
@@ -342,7 +338,6 @@
   }
 
   function renderSettings() {
-    segmented($("restSeg"), [[20, "20s"], [30, "30s"], [45, "45s"], [0, "None"]], settings.rest, (v) => { settings.rest = v; save("rest"); renderSettings(); });
     segmented($("beepSeg"), [[true, "On"], [false, "Off"]], settings.beeps, (v) => { settings.beeps = v; save("beeps"); renderSettings(); });
     segmented($("coachSeg"), [["any", "Anyone"], ["f", "Women"], ["m", "Men"]], settings.coach, (v) => {
       if (v === settings.coach) return;
@@ -1142,7 +1137,6 @@
     if (v === "hard") {
       if (settings.rounds > 1) return { text: "Let's ease off.", label: `Go back to ${settings.rounds - 1} round${settings.rounds > 2 ? "s" : ""}`, act: () => { settings.rounds--; save("rounds"); } };
       if (plan && lvl !== "new") return { text: "Let's ease off.", label: "Use simpler moves", act: () => { plan.answers.level = LV[LV.indexOf(lvl) - 1]; rebuildPlan(); } };
-      if (settings.rest < 45) return { text: "Take it slower.", label: "Rest 45 s between moves", act: () => { settings.rest = 45; save("rest"); } };
     }
     return null;
   }
@@ -1241,7 +1235,7 @@
         <b>${new Date(calSel + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>
         ${(days.get(calSel) || []).map((x) => {
           const e = entryInfo(x);
-          const amount = x.prog === "upper-lower" ? "5 sets" : `${x.rounds} round${x.rounds > 1 ? "s" : ""}`;
+          const amount = x.prog === "upper-lower" ? `${x.sets ?? 5} sets` : `${x.rounds} round${x.rounds > 1 ? "s" : ""}`;
           return `<div class="crow" style="--c:${e.color}"><span>${e.title}</span><em>${amount} · ${Math.max(1, x.minutes || 0)} min${x.feel ? " · " + { easy: "too easy", right: "just right", hard: "too hard" }[x.feel] : ""}</em></div>`;
         }).join("") || `<div class="cnone">${calSel === today ? "Nothing yet today. Let's go!" : "Rest day"}</div>`}
       </div>`;
@@ -1325,19 +1319,11 @@
 
   // ---------- SESSION ----------
   let S: WorkoutSession | null = null;
-  function buildSteps(day, rounds) {
-    const moves = day.prescription ? prescribedSets(day) : day.moves, steps: WorkoutStep[] = [];
-    steps.push({ type: "rest", label: "Get ready!", secs: READY_SECS, next: moves[0], round: 1, idx: 0 });
-    for (let r = 1; r <= rounds; r++) {
-      moves.forEach((k, i) => {
-        steps.push({ type: "work", key: k, round: r, idx: i });
-        const lastMove = i === moves.length - 1, lastRound = r === rounds;
-        if (lastMove && lastRound) return;
-        if (lastMove) steps.push({ type: "rest", label: `Round ${r} done! Rest`, secs: Math.max(settings.rest, ROUND_REST), next: moves[0], round: r + 1, idx: 0 });
-        else if (settings.rest > 0) steps.push({ type: "rest", label: "Rest", secs: settings.rest, next: moves[i + 1], round: r, idx: i + 1 });
-      });
-    }
-    return steps;
+  const encouragement = ["You’ve got this!", "Make every rep count.", "One clean rep at a time.", "Keep it steady.", "Strong and controlled."];
+  const sidesFor = (step: WorkoutStep) => EX[step.key].timed?.sides ?? [];
+  function buildSteps(day: WorkoutDay, rounds: number): WorkoutStep[] {
+    const moves = day.prescription ? prescribedSets(day) : day.moves;
+    return Array.from({ length: rounds }, (_, r) => moves.map((key, idx) => ({ key, round: r + 1, idx }))).flat();
   }
 
   function startSession(n) {
@@ -1346,7 +1332,7 @@
     unlockAudio();
     sfx("start");
     const rounds = day.prescription ? 1 : settings.rounds;
-    S = { day, rounds, steps: buildSteps(day, rounds), i: 0, paused: false, started: Date.now(), spaceBlockUntil: Date.now() + 600 };
+    S = { day, rounds, steps: buildSteps(day, rounds), i: 0, side: 0, paused: false, started: Date.now(), spaceBlockUntil: Date.now() + 600 };
     document.documentElement.style.setProperty("--accent", day.color);
     show("session");
     requestWakeLock();
@@ -1354,46 +1340,38 @@
     enterStep(0);
   }
 
-  function enterStep(i) {
-    S.i = Math.max(0, Math.min(i, S.steps.length - 1));
-    const st = S.steps[S.i];
+  function enterStep(i: number, side = 0) {
+    S.i = i;
+    S.side = side;
     S.paused = false;
-    if (st.type === "rest") {
-      S.remaining = st.secs;
-    } else if (EX[st.key].timed) {
-      S.remaining = EX[st.key].timed.seconds;
-      S.side = 0;
-    } else {
-      S.remaining = null;
-    }
-    S.lastBeepSec = null;
     renderStep();
-    loadVideoFor(st.type === "rest" ? st.next : st.key);
+    loadVideoFor(curMove(), true);
   }
 
   function renderProgress() {
     const p = $("progress");
     p.innerHTML = "";
     S.steps.forEach((st, j) => {
-      if (st.type !== "work") return;
       const dot = document.createElement("span");
       dot.className = "dot";
       dot.dataset.j = String(j);
-      dot.title = `Round ${st.round}: ${EX[st.key].name}`;
+      dot.title = S.day.prescription ? `Set ${j + 1}: ${EX[st.key].name}` : `Round ${st.round}: ${EX[st.key].name}`;
       p.appendChild(dot);
     });
   }
 
   function renderStep() {
     const st = S.steps[S.i];
-    const isRest = st.type === "rest";
-    const key = isRest ? st.next : st.key;
+    const key = st.key;
     const e = EX[key];
-    $("session").classList.toggle("resting", isRest);
+    const sides = sidesFor(st), moreSides = S.side + 1 < sides.length;
+    const finalSet = S.i === S.steps.length - 1;
     $("tDay").textContent = S.day.custom ? S.day.custom : `${dayLabel(S.day)} · ${S.day.title}`;
     $("tRound").textContent = S.day.prescription ? "" : `Round ${st.round} of ${S.rounds}`;
-    $("tMove").textContent = S.day.prescription ? `Set ${st.idx + 1} of ${prescribedSets(S.day).length}` : `Move ${st.idx + 1} of ${S.day.moves.length}`;
-    $("phase").textContent = isRest ? `${st.label} · up next` : "Now";
+    $("tMove").textContent = S.day.prescription ? `Set ${S.i + 1} of ${S.steps.length}` : `Move ${st.idx + 1} of ${S.day.moves.length}`;
+    const cheer = document.createElement("span");
+    cheer.textContent = finalSet && !moreSides ? "Finish strong!" : encouragement[S.i % encouragement.length];
+    $("phase").replaceChildren(cheer);
     $("exName").textContent = e.name;
     $("exReps").textContent = S.day.prescription?.[key].reps ?? e.reps;
     $("badges").innerHTML = `<span class="badge db">${dumbbellText(e.dumbbells)}</span>` + e.primary.map((m) => `<span class="badge">${MUS[m].name}</span>`).join("");
@@ -1401,40 +1379,16 @@
     $("cues").innerHTML = e.cues.map((c) => `<li>${c}</li>`).join("");
     $("tip").classList.toggle("hidden", !e.tip);
     $("tip").textContent = e.tip ? "★ " + e.tip : "";
-    $("nextTxt").textContent = isRest ? "Skip rest" : S.i === S.steps.length - 1 ? "Finish!" : "Done – Next";
+    const side = $("sideLabel");
+    side.classList.toggle("hidden", sides.length === 0);
+    side.textContent = sides.length > 1 ? `Side ${S.side + 1} of ${sides.length} · ${sides[S.side]}` : sides[0] ?? "";
+    $("nextTxt").textContent = moreSides ? "Switch sides" : finalSet ? "Finish!" : "Done – Next";
     document.querySelectorAll<UIElement>("#progress .dot").forEach((d) => {
       const j = +d.dataset.j;
       d.className = "dot" + (j < S.i ? " done" : j === S.i ? " now" : "");
     });
-    renderTimer();
     renderPause();
     renderFavBtn();
-  }
-
-  function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
-  function setClass(el, c, on) { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); }
-  function fmt(secs) {
-    secs = Math.max(0, Math.ceil(secs));
-    const m = Math.floor(secs / 60), s = secs % 60;
-    return m ? `${m}:${String(s).padStart(2, "0")}` : String(s);
-  }
-
-  function renderTimer() {
-    const st = S.steps[S.i];
-    const t = $("bigTimer"), side = $("sideLabel");
-    const timed = st.type === "work" && EX[st.key].timed;
-    if (st.type === "rest" || timed) {
-      setClass(t, "hidden", false);
-      setText(t, fmt(S.remaining));
-      setClass(t, "warn", S.remaining <= 3.05);
-    } else setClass(t, "hidden", true);
-    if (timed) {
-      setClass(side, "hidden", false);
-      const sides = EX[st.key].timed.sides;
-      setText(side, `Side ${S.side + 1} of ${sides.length}: ${sides[S.side]}`);
-    } else setClass(side, "hidden", true);
-    const el = Math.floor((Date.now() - S.started) / 1000);
-    setText($("elapsed"), `Workout time ${Math.floor(el / 60)}:${String(el % 60).padStart(2, "0")}`);
   }
 
   function renderPause() {
@@ -1444,45 +1398,24 @@
     $("session").classList.toggle("is-paused", S.paused);
   }
 
-  let lastTick = performance.now();
   function tick() {
-    const now = performance.now();
-    const dt = (now - lastTick) / 1000;
-    lastTick = now;
     if (view === "home" && previewPlaying) repeatClip(preview, previewSelection);
-    if (view === "session" && S) {
-      if (sessionPlaying && !S.paused) repeatClip(player, sessionSelection);
-      if (!S.paused && S.remaining !== null) {
-        S.remaining -= dt;
-        const whole = Math.ceil(S.remaining);
-        if (whole <= 3 && whole >= 1 && whole !== S.lastBeepSec) { S.lastBeepSec = whole; beep(660, 0.12); }
-        if (S.remaining <= 0) timerDone();
-      }
-      renderTimer();
-    }
-  }
-
-  function timerDone() {
-    const st = S.steps[S.i];
-    beep(990, 0.35);
-    if (st.type === "work" && EX[st.key].timed && S.side < EX[st.key].timed.sides.length - 1) {
-      S.side++;
-      S.remaining = EX[st.key].timed.seconds;
-      S.lastBeepSec = null;
-      flash("SWITCH SIDES");
-      return;
-    }
-    next();
+    if (view === "session" && sessionPlaying && !S.paused) repeatClip(player, sessionSelection);
   }
 
   function next() {
+    if (S.side + 1 < sidesFor(S.steps[S.i]).length) return enterStep(S.i, S.side + 1);
+    advanceSet();
+  }
+  function advanceSet() {
     if (S.i >= S.steps.length - 1) return finish();
     enterStep(S.i + 1);
   }
   function back() {
-    let j = S.i - 1;
-    while (j > 0 && S.steps[j].type === "rest") j--;
-    enterStep(Math.max(0, j));
+    if (S.side > 0) return enterStep(S.i, S.side - 1);
+    if (S.i === 0) return;
+    const previous = S.i - 1;
+    enterStep(previous, Math.max(0, sidesFor(S.steps[previous]).length - 1));
   }
   function togglePause() {
     S.paused = !S.paused;
@@ -1496,6 +1429,8 @@
     renderHome();
   }
   function endSession() {
+    sessionSelection = null;
+    sessionPlaying = false;
     if (player && playerReady) player.stopVideo();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     releaseWakeLock();
@@ -1503,7 +1438,8 @@
   function finish() {
     const h = history();
     h.push({ day: S.day.custom ? null : S.day.n, prog: S.day.custom ? null : progId(), custom: S.day.custom, title: S.day.title, color: S.day.color,
-      moves: S.day.moves.length, rounds: S.rounds, date: new Date().toISOString(), minutes: Math.round((Date.now() - S.started) / 60000) });
+      moves: S.day.moves.length, rounds: S.rounds, sets: S.day.prescription ? S.steps.length : undefined,
+      date: new Date().toISOString(), minutes: Math.round((Date.now() - S.started) / 60000) });
     store.set("history", h.slice(-500));
     // "new moves every time" plans re-roll a workout once it's done
     if (plan && !S.day.custom && plan.answers.variety === "fresh") {
@@ -1513,9 +1449,8 @@
     beep(523, 0.15); setTimeout(() => beep(659, 0.15), 160); setTimeout(() => beep(784, 0.3), 320);
     endSession();
     $("doneTitle").textContent = `${S.day.title} done!`;
-    const mins = Math.max(1, Math.round((Date.now() - S.started) / 60000));
-    const amount = S.day.prescription ? `${prescribedSets(S.day).length} sets` : `${S.rounds} round${S.rounds > 1 ? "s" : ""}`;
-    $("doneSub").textContent = `${amount} in about ${mins} minute${mins > 1 ? "s" : ""}.`;
+    const amount = S.day.prescription ? `${S.steps.length} sets` : `${S.rounds} round${S.rounds > 1 ? "s" : ""}`;
+    $("doneSub").textContent = `${amount} complete. Nice work!`;
     const st = streak();
     const nx = program()[suggestedDay() - 1];
     $("doneNext").textContent = `${st > 1 ? `🔥 ${st}-day streak · ` : ""}Next time: ${dayLabel(nx)} · ${nx.title}`;
@@ -1524,7 +1459,7 @@
     show("done");
   }
 
-  const curMove = () => { const st = S.steps[S.i]; return st.type === "rest" ? st.next : st.key; };
+  const curMove = () => S.steps[S.i].key;
   function favCurrent() { const on = toggleFav(curMove()); flash(on ? "♥ SAVED" : "♥ REMOVED"); renderFavBtn(); }
   function renderFavBtn() { if (!S) return; const on = favs().includes(curMove()); $("favIc").textContent = on ? "♥" : "♡"; $("favBtn").classList.toggle("on", on); }
   function nopeCurrent() {
@@ -1532,8 +1467,7 @@
     if (!confirm(`Never show "${EX[k].name}" again?`)) return;
     notForMe(k);
     flash("WON'T SHOW AGAIN");
-    const st = S.steps[S.i];
-    if (st.type === "work") next();
+    advanceSet();
   }
   function flash(text) {
     const f = document.createElement("div");
@@ -1577,11 +1511,18 @@
   if (typeof YT !== "undefined" && typeof YT.Player === "function") window.onYouTubeIframeAPIReady();
 
   let currentKey = null;
-  function loadVideoFor(key) {
-    currentKey = key;
+  function loadVideoFor(key: string, keepLoop = false) {
     const v = currentVideo(key);
+    if (keepLoop && key === currentKey && v.id === sessionSelection?.id) {
+      if (playerReady && !sessionPlaying) player.playVideo();
+      return;
+    }
+    currentKey = key;
     $("videoBox").className = "video-box " + (v.shape === "tall" ? "tall" : "wide");
     $("videoError").classList.add("hidden");
+    const hasAlternates = videoOptions(key).length > 1;
+    $("altBtn").classList.toggle("hidden", !hasAlternates);
+    $("videoError").textContent = hasAlternates ? "Video didn’t load. Tap “Other video” for another demo." : "Video didn’t load. Follow the form cues beside it.";
     sessionSelection = v;
     sessionPlaying = false;
     if (playerReady) playVideo(v);
@@ -1592,7 +1533,7 @@
     else player.loadVideoById(videoSource(v));
   }
   function otherVideo() {
-    if (!currentKey) return;
+    if (!currentKey || videoOptions(currentKey).length < 2) return;
     nextVideo(currentKey);
     loadVideoFor(currentKey);
     const opts = videoOptions(currentKey);
@@ -1807,7 +1748,7 @@
   // ---------- WELCOME: show a first-time visitor what's here instead of dropping them into the wizard ----------
   const welcomeOpen = () => !$("welcome").classList.contains("hidden");
   const TILES = [
-    { title: "Try a workout", text: "A demo video for every move, timers, countdown beeps and a body map of what it works. Hands-free: Space pauses.",
+    { title: "Try a workout", text: "Looping demos and form cues. Press Enter when you finish a set or Space to pause.",
       move: "gobletSquat", color: "#e8336b", go: () => startSession(program()[0]) },
     { title: "Build my plan", text: "Four quick taps make a weekly rotation. Rate how it felt, ♥ moves you love, skip ones you don't. It adapts.",
       move: "couchHipThrust", color: PLAN_CARD.color, go: openWizard },

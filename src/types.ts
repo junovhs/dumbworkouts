@@ -95,7 +95,6 @@ interface PlannerApi {
 }
 interface WorkoutSettings {
   rounds: number;
-  rest: number;
   beeps: boolean;
   coach: "any" | "f" | "m";
 }
@@ -107,6 +106,7 @@ interface WorkoutHistory {
   color?: string;
   moves?: number;
   rounds?: number;
+  sets?: number;
   date: string;
   minutes?: number;
   feel?: string;
@@ -126,9 +126,7 @@ interface WizardState {
   /** plan without coverage extras, and what the Coverage slider can add to it */
   base?: WorkoutPlan; info?: PlanCoverInfo;
 }
-type WorkoutStep =
-  | { type: "work"; key: string; round: number; idx: number }
-  | { type: "rest"; label: string; secs: number; next: string; round: number; idx: number };
+interface WorkoutStep { key: string; round: number; idx: number }
 interface WorkoutSession {
   day: WorkoutDay;
   rounds: number;
@@ -137,9 +135,7 @@ interface WorkoutSession {
   paused: boolean;
   started: number;
   spaceBlockUntil: number;
-  remaining?: number | null;
-  side?: number;
-  lastBeepSec?: number | null;
+  side: number;
 }
 /** Shared shape for static HTML elements queried by their IDs. */
 type UIElement = HTMLElement & HTMLImageElement & HTMLInputElement & HTMLButtonElement;
