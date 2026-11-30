@@ -58,8 +58,9 @@
   }
   const settings: WorkoutSettings = {
     rounds: store.get("rounds", 1),
+    defaultRounds: store.get<number>("defaultRounds", 2) === 3 ? 3 : 2,
     setOrder: store.get<string>("setOrder", "circuit") === "straight" ? "straight" : "circuit",
-    beeps: store.get("beeps", true),
+    beeps: store.get("beeps", false),
     coach: store.get("coach", "any"),   // videos by: "any" | "f" (women) | "m" (men)
   };
   const save = (k: keyof WorkoutSettings) => store.set(k, settings[k]);
@@ -117,7 +118,7 @@
   const progId = () => (plan ? plan.id : "upper-lower");
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayLabel = (day: WorkoutDay) => day.weekday === undefined ? `Day ${day.n}` : weekdays[day.weekday];
-  const prescribedSetCount = (day: WorkoutDay) => day.moves.reduce((total, key) => total + day.prescription[key].sets, 0);
+  const roundsFor = (day: WorkoutDay) => day.prescription ? settings.defaultRounds : settings.rounds;
   const savePlan = () => store.set("plan", plan);
   // "swap a couple each week" plans refresh on the first visit of a new week
   function refreshPlan() {
@@ -249,7 +250,7 @@
         <div class="p-body">
           <h2 class="p-title">MY<br>PLAN</h2>
           <div class="p-meta"><span>${days.length} days</span><span>${plan ? FOCUS_LABEL[plan.answers.focus] : "Days 1–4"}</span></div>
-          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? prescribedSetCount(x) + " sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
+          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? roundsFor(x) + " rounds" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
           <button class="p-go">OPEN</button>
         </div>` : d.menu ? `${art}
         <div class="p-top"><span class="p-day">YOUR WAY</span></div>
@@ -311,15 +312,27 @@
 
   function renderRounds() {
     const el = $("roundsPick");
+    const builtIn = CARDS[focus]?.plan && !plan;
+    const label = $("homeRoundsLabel");
+    label.textContent = builtIn && settings.setOrder === "circuit" ? "Rounds" : "Sets per move";
     el.innerHTML = "";
-    for (let r = 1; r <= 3; r++) {
+    for (const r of builtIn ? [2, 3] as const : [1, 2, 3] as const) {
       const b = document.createElement("button");
       b.textContent = String(r);
-      b.className = r === settings.rounds ? "on" : "";
-      b.onclick = () => setRounds(r);
+      const selected = r === (builtIn ? settings.defaultRounds : settings.rounds);
+      b.className = selected ? "on" : "";
+      b.setAttribute("aria-pressed", String(selected));
+      b.onclick = () => {
+        if (builtIn) {
+          settings.defaultRounds = r === 3 ? 3 : 2;
+          save("defaultRounds");
+          renderHome();
+        } else setRounds(r);
+      };
       el.appendChild(b);
     }
-    $("roundsTime").textContent = minutesFor(settings.rounds);
+    $("roundsTime").textContent = builtIn ? "" : minutesFor(settings.rounds);
+    $("roundsTime").classList.toggle("hidden", !!builtIn);
     panels.forEach((p) => { const m = p.querySelector<UIElement>(".p-mins"); if (m) m.textContent = minutesFor(settings.rounds, +m.dataset.n); });
   }
   function setRounds(r) {
@@ -352,6 +365,7 @@
       const b = document.createElement("button");
       b.textContent = label;
       b.className = val === value ? "on" : "";
+      b.setAttribute("aria-pressed", String(val === value));
       b.onclick = () => onPick(val);
       el.appendChild(b);
     }
@@ -785,6 +799,8 @@
   }
   // ---------- browse every move ----------
   let pickFilter = "all";
+  let pickDetailKey: string;
+  const pickDetails = document.querySelector<HTMLDialogElement>("#pickDetails");
   const PICK_ORDER = ["squat", "lunge", "hinge", "bridge", "legiso", "side", "kickback", "calf", "core", "push", "pull", "arms", "neck"];
   const pickerOpen = () => !$("picker").classList.contains("hidden");
   function openPicker() {
@@ -801,6 +817,18 @@
     menuDirty = true; sfx("tick");
     settleEdit(i >= 0 ? k : undefined);
     renderPicker();
+    if (pickDetails.open) renderPickDetails();
+  }
+  function renderPickDetails() {
+    const exercise = EX[pickDetailKey];
+    $("pickDetailTitle").textContent = exercise.name;
+    $("pickDetailMuscles").innerHTML = muscleCard(exercise);
+    $("pickDetailAdd").textContent = menuSet.includes(pickDetailKey) ? "Remove from workout" : "Add to workout";
+  }
+  function openPickDetails(key: string) {
+    pickDetailKey = key;
+    renderPickDetails();
+    pickDetails.showModal();
   }
   function renderPicker() {
     const filters = [["all", "All"], ...AREAS.filter((a) => !["all", "full"].includes(a.id)).map((a) => [a.id, a.name])];
@@ -818,20 +846,40 @@
     $("pickGrid").innerHTML = groups.map(([p, ks]) => `<h3 class="pick-h">${PATTERN_LABEL[p]} <span>${ks.length}</span></h3>
       <div class="pick-row">${ks.map((k) => {
         const e = EX[k], n = menuSet.indexOf(k) + 1;
-        return `<button class="pcard${n ? " on" : ""}" data-k="${k}">
+        return `<div class="pick-item${n ? " on" : ""}">
+          <button type="button" class="pcard" data-k="${k}" aria-label="View muscles for ${e.name.replace(/"/g, "&quot;")}">
           <img loading="lazy" alt="" data-k="${k}">
           ${n ? `<span class="pnum">${n}</span>` : ""}${fv.includes(k) ? '<span class="pfav">♥</span>' : ""}
           <b>${e.name}</b>
           <span>${e.reps} · ${dumbbellText(e.dumbbells)}</span>
           <span class="pmus">${e.primary.map((m) => MUS[m].name).join(", ")}</span>
-          <em>${n ? "✓ Added" : "＋ Add"}</em>
-        </button>`;
+          <em>View muscles</em>
+          </button>
+          <button type="button" class="pick-add hud-btn" data-add="${k}" aria-pressed="${Boolean(n)}">${n ? "✓ Added · Remove" : "＋ Add"}</button>
+        </div>`;
       }).join("")}</div>`).join("") || `<div class="sempty">No moves match "${q.replace(/[<>&]/g, "")}".</div>`;
-    $("pickGrid").querySelectorAll<UIElement>(".pcard").forEach((b) => (b.onclick = () => togglePick(b.dataset.k)));
+    $("pickGrid").querySelectorAll<UIElement>(".pcard").forEach((b) => (b.onclick = () => openPickDetails(b.dataset.k)));
+    $("pickGrid").querySelectorAll<UIElement>("[data-add]").forEach((b) => (b.onclick = () => {
+      const key = b.dataset.add;
+      togglePick(key);
+      $("pickGrid").querySelector<HTMLElement>(`[data-add="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    }));
     $("pickGrid").querySelectorAll<UIElement>("img").forEach((img) => setImg(img, previewVideo(img.dataset.k)));
   }
   $("pickSearch").addEventListener("input", renderPicker);
-  $("pickSearch").addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); closePicker(); } });
+  $("pickSearch").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePicker(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const result = $("pickGrid").querySelector<UIElement>(".pcard");
+      if (result) openPickDetails(result.dataset.k);
+    }
+  });
+  $("pickDetailClose").onclick = () => pickDetails.close();
+  $("pickDetailAdd").onclick = () => togglePick(pickDetailKey);
+  pickDetails.addEventListener("close", () => {
+    $("pickGrid").querySelector<HTMLElement>(`.pcard[data-k="${CSS.escape(pickDetailKey)}"]`)?.focus({ preventScroll: true });
+  });
   $("pickDone").onclick = closePicker;
   $("picker").addEventListener("click", (e) => { if (e.target === $("picker")) closePicker(); });
   $("addBtn").onclick = openPicker;
@@ -847,7 +895,7 @@
   function renderWorkoutOrder(id: string, render: () => void) {
     const control = $(id);
     control.querySelector("p").textContent = settings.setOrder === "circuit"
-      ? "Do one set of each exercise to finish a round. Later rounds only include exercises with sets left."
+      ? "Do one set of every exercise to finish a round. Repeat the full list each round."
       : "Finish all sets of one exercise before moving to the next.";
     control.querySelectorAll<UIElement>("[data-order]").forEach((button) => {
       const order = button.dataset.order as SetOrder;
@@ -862,7 +910,7 @@
   }
 
   function planSetList(day: WorkoutDay, steps: WorkoutStep[]): string {
-    const reps = (key: string) => day.prescription?.[key].reps ?? EX[key].reps;
+    const reps = (key: string) => day.prescription?.[key] ?? EX[key].reps;
     if (settings.setOrder === "straight") {
       return `<ol class="pv-set-list">${steps.filter((step) => step.set === 1).map(({ key, setCount }) =>
         `<li><span>${EX[key].name}</span><small>${setCount} ${setCount === 1 ? "set" : "sets"} · ${reps(key)}</small></li>`).join("")}</ol>`;
@@ -888,19 +936,22 @@
   function renderPlanView() {
     const days = program(), sug = suggestedDay(), done = days.filter((d) => doneThisWeek(d.n)).length;
     renderWorkoutOrder("planOrder", renderPlanView);
-    $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order` : "Rest on Wednesday, Saturday and Sunday · finish each set with 1–3 good reps left";
+    $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order`
+      : "Rest 30–60 sec between exercises, longer if needed. Rest days are Wednesday, Saturday and Sunday.";
+    $("pvFormGuide").classList.toggle("hidden", !!plan);
     $("pvWeekSub").innerHTML = `<b>${done}</b> of ${days.length} done this week`;
     $("pvWeekBar").style.setProperty("--p", `${(done / days.length) * 100}%`);
     $("pvDays").innerHTML = days.map((d, i) => {
       const dn = doneThisWeek(d.n);
-      const steps = buildSteps(d, settings.rounds, settings.setOrder);
+      const rounds = roundsFor(d);
+      const steps = buildSteps(d, rounds, settings.setOrder);
       return `<article class="pv-day${dn ? " done" : ""}${i === pvFocus ? " focused" : ""}" data-i="${i}" style="--c:${d.color}">
         <div class="pv-art"><img alt="" data-k="${d.moves[0]}"><div class="pv-shade"></div>
           ${dn ? `<div class="pv-check" title="Done ${fmtDate(dn.date)}">✓</div>` : ""}
           <div class="pv-top"><span class="pv-n">${dayLabel(d)}</span>${dn ? `<span class="pv-when">${fmtDate(dn.date)}</span>` : d.n === sug ? '<span class="pv-next">UP NEXT</span>' : ""}</div>
           <h2>${d.title.replace(/ \+ /g, "<br>+ ")}</h2>
         </div>
-        <div class="pv-meta"><strong>${steps.length} sets</strong><span>${d.prescription ? "10–15" : "~" + estMinutes(d.moves.length, settings.rounds)} min</span><span>${dumbbellRange(d)}</span></div>
+        <div class="pv-meta"><strong>${settings.setOrder === "circuit" ? `${rounds} ${rounds === 1 ? "round" : "rounds"} · ` : ""}${steps.length} sets</strong><span>${dumbbellRange(d)}</span></div>
         <div class="pv-moves">${planSetList(d, steps)}</div>
         <button class="pv-go">${dn ? "Do it again" : "Start"}</button>
       </article>`;
@@ -912,8 +963,14 @@
       <span class="pv-edit-ic">${plan ? "✎" : "＋"}</span>
       <b>${plan ? "Edit your plan" : "Build your plan"}</b>
       <span>${plan ? planLines().map(([k, v]) => `${k}: ${v}`).join("<br>") : "Four quick questions and you get workouts built for you."}</span>`;
-    $("pvRounds").parentElement.classList.toggle("hidden", !plan);
-    segmented($("pvRounds"), [[1, "1"], [2, "2"], [3, "3"]], settings.rounds, (r) => { settings.rounds = r; save("rounds"); renderPlanView(); });
+    $("pvRoundLabel").textContent = settings.setOrder === "circuit" ? "Rounds" : "Sets per move";
+    const roundOptions = plan ? [[1, "1"], [2, "2"], [3, "3"]] : [[2, "2"], [3, "3"]];
+    segmented($("pvRounds"), roundOptions, roundsFor(days[0]), (r) => {
+      if (plan) { settings.rounds = r; save("rounds"); }
+      else { settings.defaultRounds = r as 2 | 3; save("defaultRounds"); }
+      renderPlanView();
+      $("pvRounds").querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
   }
   function pvMove(dir: number) {
     const n = program().length + 1;
@@ -1356,13 +1413,11 @@
   // ---------- SESSION ----------
   let S: WorkoutSession | null = null;
   const encouragement = ["You’ve got this!", "Make every rep count.", "One clean rep at a time.", "Keep it steady.", "Strong and controlled."];
-  const sidesFor = (step: WorkoutStep) => EX[step.key].timed?.sides ?? [];
+  const sidesFor = (step: WorkoutStep) => EX[step.key].sides ?? EX[step.key].timed?.sides ?? [];
   const roundCount = (steps: WorkoutStep[]) => Math.max(0, ...steps.map((step) => step.setCount));
   function buildSteps(day: WorkoutDay, rounds: number, order: SetOrder): WorkoutStep[] {
-    const steps = day.moves.flatMap((key, idx) => {
-      const setCount = day.prescription?.[key].sets ?? rounds;
-      return Array.from({ length: setCount }, (_, i) => ({ key, idx, set: i + 1, setCount }));
-    });
+    const steps = day.moves.flatMap((key, idx) =>
+      Array.from({ length: rounds }, (_, i) => ({ key, idx, set: i + 1, setCount: rounds })));
     if (order === "circuit") steps.sort((a, b) => a.set - b.set || a.idx - b.idx);
     return steps;
   }
@@ -1372,10 +1427,9 @@
     const day = { ...d0, moves: [...d0.moves] }; // plan edits mid-workout don't reshuffle the running session
     unlockAudio();
     sfx("start");
-    const rounds = day.prescription ? 1 : settings.rounds;
+    const rounds = roundsFor(day);
     const setOrder = settings.setOrder;
-    S = { day, rounds, setOrder, steps: buildSteps(day, rounds, setOrder), completed: new Set(), i: 0, side: 0, paused: false,
-      started: Date.now(), spaceBlockUntil: Date.now() + 600 };
+    S = { day, rounds, setOrder, steps: buildSteps(day, rounds, setOrder), completed: new Set(), i: 0, side: 0, started: Date.now() };
     document.documentElement.style.setProperty("--accent", day.color);
     show("session");
     requestWakeLock();
@@ -1386,7 +1440,6 @@
   function enterStep(i: number, side = 0) {
     S.i = i;
     S.side = side;
-    S.paused = false;
     renderStep();
     loadVideoFor(curMove(), true);
   }
@@ -1409,6 +1462,7 @@
     const e = EX[key];
     const sides = sidesFor(st), moreSides = S.side + 1 < sides.length;
     const finalSet = S.i === S.steps.length - 1;
+    const nextRound = S.setOrder === "circuit" && S.steps[S.i + 1]?.set > st.set;
     $("tDay").textContent = S.day.custom ? S.day.custom : `${dayLabel(S.day)} · ${S.day.title}`;
     $("tRound").textContent = S.setOrder === "circuit" ? `Circuit · Round ${st.set} of ${roundCount(S.steps)}` : "Straight sets";
     $("tMove").textContent = `${S.completed.size} of ${S.steps.length} sets complete`;
@@ -1427,7 +1481,7 @@
     cheer.textContent = finalSet && !moreSides ? "Finish strong!" : encouragement[S.i % encouragement.length];
     $("phase").replaceChildren(cheer);
     $("exName").textContent = e.name;
-    $("exReps").textContent = S.day.prescription?.[key].reps ?? e.reps;
+    $("exReps").textContent = S.day.prescription?.[key] ?? e.reps;
     $("badges").innerHTML = `<span class="badge db">${dumbbellText(e.dumbbells)}</span>` + e.primary.map((m) => `<span class="badge">${MUS[m].name}</span>`).join("");
     $("muscleCard").innerHTML = muscleCard(e);
     $("cues").innerHTML = e.cues.map((c) => `<li>${c}</li>`).join("");
@@ -1436,25 +1490,19 @@
     const side = $("sideLabel");
     side.classList.toggle("hidden", sides.length === 0);
     side.textContent = sides.length > 1 ? `Side ${S.side + 1} of ${sides.length} · ${sides[S.side]}` : sides[0] ?? "";
-    $("nextTxt").textContent = moreSides ? "Switch sides" : finalSet ? "Finish!" : "Done – Next";
+    $("restGuide").classList.toggle("hidden", !S.day.prescription);
+    $("nextTxt").textContent = moreSides ? (key === "suitcaseMarch" ? "Switch hands" : "Switch sides")
+      : finalSet ? "Finish!" : nextRound ? "Done · Next round" : "Done – Next";
     document.querySelectorAll<UIElement>("#progress .dot").forEach((d) => {
       const j = +d.dataset.j;
       d.className = "dot" + (j === S.i ? " now" : S.completed.has(j) ? " done" : "");
     });
-    renderPause();
     renderFavBtn();
-  }
-
-  function renderPause() {
-    $("pausedBadge").classList.toggle("hidden", !S.paused);
-    $("pauseIc").textContent = S.paused ? "▶" : "❚❚";
-    $("pauseTxt").textContent = S.paused ? "Play" : "Pause";
-    $("session").classList.toggle("is-paused", S.paused);
   }
 
   function tick() {
     if (view === "home" && previewPlaying) repeatClip(preview, previewSelection);
-    if (view === "session" && sessionPlaying && !S.paused) repeatClip(player, sessionSelection);
+    if (view === "session" && sessionPlaying) repeatClip(player, sessionSelection);
   }
 
   function next() {
@@ -1471,11 +1519,6 @@
     if (S.i === 0) return;
     const previous = S.i - 1;
     enterStep(previous, Math.max(0, sidesFor(S.steps[previous]).length - 1));
-  }
-  function togglePause() {
-    S.paused = !S.paused;
-    renderPause();
-    if (player && playerReady) S.paused ? player.pauseVideo() : player.playVideo();
   }
   function quit(sure = false) {
     if (!sure && !confirm("Quit this workout?")) return;
@@ -1551,7 +1594,7 @@
         },
         onStateChange: (ev) => {
           sessionPlaying = ev.data === YT.PlayerState.PLAYING;
-          if (ev.data === YT.PlayerState.ENDED && view === "session" && sessionSelection && !S.paused) {
+          if (ev.data === YT.PlayerState.ENDED && view === "session" && sessionSelection) {
             rewindVideo(ev.target, sessionSelection);
           }
           if (sessionPlaying) {
@@ -1584,8 +1627,7 @@
   }
   function playVideo(v) {
     player.mute();
-    if (S && S.paused) player.cueVideoById(videoSource(v));
-    else player.loadVideoById(videoSource(v));
+    player.loadVideoById(videoSource(v));
   }
   function otherVideo() {
     if (!currentKey || videoOptions(currentKey).length < 2) return;
@@ -1628,12 +1670,12 @@
 
   // ---------- input ----------
   document.addEventListener("keydown", (e) => {
-    if (document.querySelector<HTMLDialogElement>("#accountDialog").open) return;
+    if (document.querySelector<HTMLDialogElement>("#accountDialog").open || pickDetails.open) return;
     const tgt = e.target as HTMLInputElement;
     // text fields keep their keys; a focused slider keeps its arrows but still lets Esc go back
     if ((tgt.tagName === "INPUT" && (tgt.type !== "range" || e.key !== "Escape")) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help")) return;
+    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help, #pvRounds button, #roundsPick button")) return;
     if (view === "home") {
       if (welcomeOpen()) {
         if (k === "Escape") { e.preventDefault(); closeWelcome(); }
@@ -1660,7 +1702,7 @@
     }
     if (view === "menu") {
       if (pickerOpen()) {
-        if (k === "Escape" || k === "Enter") { e.preventDefault(); closePicker(); }
+        if (k === "Escape") { e.preventDefault(); closePicker(); }
         else if (k === "/") { e.preventDefault(); $("pickSearch").focus(); }
         return;
       }
@@ -1682,27 +1724,19 @@
       if (k === "Enter" || k === "Escape") { e.preventDefault(); show("home"); renderHome(); }
       return;
     }
-    if (k === " ") {
-      e.preventDefault();
-      if (e.repeat || Date.now() < (S.spaceBlockUntil || 0)) return;
-      const now = Date.now();
-      if (now - lastSpace < DOUBLE_TAP_MS) { lastSpace = 0; next(); flash("NEXT ▶▶"); }
-      else { lastSpace = now; togglePause(); }
-      return;
-    }
     const map = {
-      Enter: next, ArrowRight: next, ArrowLeft: back, Backspace: back,
+      " ": next, Enter: next, ArrowRight: next, ArrowLeft: back, Backspace: back,
       f: toggleFullscreen, F: toggleFullscreen, v: otherVideo, V: otherVideo, Escape: quit,
       h: favCurrent, H: favCurrent, x: nopeCurrent, X: nopeCurrent,
     };
-    if (map[k]) { e.preventDefault(); map[k](); }
+    if (map[k]) { e.preventDefault(); if (!e.repeat) map[k](); }
   });
   // ---------- game controllers (Xbox layout: 8BitDo in X-input mode, Xbox, most PC pads) ----------
   // Polled every animation frame, so a press acts on the very next frame. Buttons feed the same handler as the
   // keyboard (they dispatch the matching key), so every screen already knows what to do with them.
-  //   D-pad / left stick: move · A: choose / start (pause in a workout) · B: back (previous move in a workout)
+  //   D-pad / left stick: move · A or Start: choose / start / advance · B: back
   //   LB / RB: coverage slider down / up (builder and plan); previous / next move in a workout
-  //   Start: pause in a workout, otherwise like A · Y: favorite the move · X: other video · View twice: quit workout
+  //   Y: favorite the move · X: other video · View twice: quit workout
   const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, VIEW: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
   const padHeld = new Map<string, number>();   // control → time it went down (for hold-to-repeat)
   let padQuitArmed = 0;
@@ -1768,16 +1802,12 @@
   window.addEventListener("gamepadconnected", (e) => { flash("🎮 CONTROLLER READY"); try { (e as GamepadEvent).gamepad.vibrationActuator?.playEffect("dual-rumble", { duration: 120, strongMagnitude: 0.3, weakMagnitude: 0.5 }); } catch {} });
   requestAnimationFrame(padLoop);
 
-  const DOUBLE_TAP_MS = 400;
-  let lastSpace = 0;
   // Keep keyboard focus out of buttons so Space/Enter always go to our handler.
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
-    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog, .workout-order")) b.blur();
+    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog, .workout-order, #picker")) b.blur();
   });
 
-  $("shield").onclick = togglePause;
-  $("pauseBtn").onclick = togglePause;
   $("nextBtn").onclick = next;
   $("backBtn").onclick = back;
   $("altBtn").onclick = otherVideo;
@@ -1804,7 +1834,7 @@
   // ---------- WELCOME: show a first-time visitor what's here instead of dropping them into the wizard ----------
   const welcomeOpen = () => !$("welcome").classList.contains("hidden");
   const TILES = [
-    { title: "Try a workout", text: "Looping demos and form cues. Press Enter when you finish a set or Space to pause.",
+    { title: "Try a workout", text: "Looping demos and form cues. Press Space or Enter to advance.",
       move: "gobletSquat", color: "#e8336b", go: () => startSession(program()[0]) },
     { title: "Build my plan", text: "Four quick taps make a weekly rotation. Rate how it felt, ♥ moves you love, skip ones you don't. It adapts.",
       move: "couchHipThrust", color: PLAN_CARD.color, go: openWizard },
@@ -1842,8 +1872,9 @@
       <p><strong>Straight sets.</strong> Finish one exercise before starting the next. This makes it easy to rest between demanding sets or focus on a heavier lift. Longer breaks can extend the workout.</p>
       <p>Both styles use the same prescribed sets and reps. Take a break whenever you need one to keep your form steady.</p>
       <p><a href="https://pubmed.ncbi.nlm.nih.gov/18438256/" target="_blank" rel="noopener noreferrer">Study comparing the two styles</a></p>`,
-    sets: "<p>A set is one group of reps for one exercise. Custom workouts start at one set per move to keep sessions short. Add sets for more work. The built-in plan lists its own sets for each exercise.</p>",
-    sounds: "<p>App sounds are on by default for feedback such as the completion chime. Turn them off for a quiet workout. Demo videos always play muted.</p>",
+    sets: "<p>A set is one group of reps for one exercise. Custom workouts start at one set per move. The built-in plan starts at two full rounds, with one set of each exercise per round.</p>",
+    rounds: "<p>The built-in workouts start at two full rounds. Choose three when you’re ready to repeat every exercise one more time. In straight sets, the same number applies to each exercise.</p>",
+    sounds: "<p>App sounds are off by default. Turn them on if you want cues such as the completion chime. Demo videos always play muted.</p>",
     videos: "<p>Anyone gives you the widest choice of demos. Choose Women or Men to prioritize a presenter preference. The app can use another clip if there’s no match.</p>",
     coverage: "<p>Move left for a shorter workout focused on the big muscles. Move right to add exercises that cover more muscles in the selected area.</p>",
   };
@@ -1888,7 +1919,7 @@
   // exposed for quick testing in the console
   window.__workout = {
     get state() { return S; }, get player() { return player; }, get preview() { return preview; }, get focus() { return focus; },
-    startSession, next, back, togglePause, setFocus, buildSet, poolFor, openMenu, get menuSet() { return menuSet; },
+    startSession, next, back, setFocus, buildSet, poolFor, openMenu, get menuSet() { return menuSet; },
     openWizard, openCalendar, padTick, get wz() { return wz; }, get plan() { return plan; }, get cards() { return CARDS; },
   };
 })();

@@ -4,7 +4,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 const PROJECT_URL = "https://fhedwkbaujiivemneefg.supabase.co";
 const PUBLISHABLE_KEY = "sb_publishable_rxiiV2EZyf0yqFfkcrj7DQ_bcoaOpkQ";
 const STATE_TABLE = "dumbworkouts_state";
-const DATA_KEYS = new Set(["history", "plan", "planAnswers", "sets", "favs", "nope", "coverage", "rounds", "setOrder", "rest", "beeps", "sound", "coach"]);
+const DATA_KEYS = new Set(["history", "plan", "planAnswers", "sets", "favs", "nope", "coverage", "rounds", "defaultRounds", "setOrder", "rest", "beeps", "sound", "coach"]);
 const syncable = (key: string) => DATA_KEYS.has(key) || /^(custom|vidx):[a-zA-Z0-9]+$/.test(key);
 
 type AccountStore = { prefix: string; save: (key: string, json: string) => void };

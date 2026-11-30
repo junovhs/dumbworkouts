@@ -19,6 +19,7 @@ interface Exercise {
   alts: ExerciseVideo[];
   tip?: string;
   timed?: { seconds: number; sides: string[] };
+  sides?: string[];
   pattern?: string;
   areas?: string[];
   level?: number;
@@ -50,7 +51,7 @@ interface WorkoutDay {
   moves: string[];
   focus?: string;
   weekday?: number;
-  prescription?: Record<string, { sets: number; reps: string }>;
+  prescription?: Record<string, string>;
   tpl?: string;
   custom?: string;
   menu?: boolean;
@@ -96,6 +97,7 @@ interface PlannerApi {
 type SetOrder = "circuit" | "straight";
 interface WorkoutSettings {
   rounds: number;
+  defaultRounds: 2 | 3;
   setOrder: SetOrder;
   beeps: boolean;
   coach: "any" | "f" | "m";
@@ -136,9 +138,7 @@ interface WorkoutSession {
   steps: WorkoutStep[];
   completed: Set<number>;
   i: number;
-  paused: boolean;
   started: number;
-  spaceBlockUntil: number;
   side: number;
 }
 /** Shared shape for static HTML elements queried by their IDs. */
@@ -182,10 +182,8 @@ declare namespace YT {
   class Player {
     constructor(element: string | HTMLElement, options: PlayerOptions);
     playVideo(): void;
-    pauseVideo(): void;
     stopVideo(): void;
     loadVideoById(source: VideoSource): void;
-    cueVideoById(source: VideoSource): void;
     seekTo(seconds: number, allowSeekAhead: boolean): void;
     getCurrentTime(): number;
     mute(): void;

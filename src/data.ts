@@ -30,8 +30,8 @@ window.EXERCISES = {
     video: { id: "iOrJXNUH3to", shape: "tall" }, alts: [{ id: "PSMW7iSi2BU", shape: "wide" }, { id: "E6VLOEz7tWE", shape: "wide" }],
   },
   suitcaseMarch: {
-    name: "Suitcase March", dumbbells: 1, reps: "30 sec each side", timed: { seconds: 30, sides: ["Dumbbell in LEFT hand", "Dumbbell in RIGHT hand"] },
-    cues: ["Hold 1 dumbbell at your side", "March slowly", "Stand tall, shoulders level"],
+    name: "Suitcase March", dumbbells: 1, reps: "30 alternating lifts per hand", sides: ["Dumbbell in LEFT hand", "Dumbbell in RIGHT hand"],
+    cues: ["Hold one dumbbell at your side", "Alternate legs for 30 lifts, 15 per leg", "Keep shoulders level and repeat with the dumbbell in your other hand"],
     video: demoClip("TLjp2UAl1JQ", "wide", 15, 25),
     alts: [
       demoClip("LhX0EnTvPE4", "wide", 9, 19),
@@ -54,9 +54,9 @@ window.EXERCISES = {
     alts: [demoClip("UcakkCPy-rk", "tall", 1, 10.5), demoClip("ldABahTUB0U", "tall", 21.8, 26.4)],
   },
   serratusPunch: {
-    name: "Dumbbell Serratus Punch", dumbbells: 2, reps: "10–15 reps", pattern: "push",
+    name: "Dumbbell Serratus Punch", dumbbells: 2, reps: "12–15 reps", pattern: "push",
     cues: ["Lie on your back with light dumbbells above your shoulders", "Keep your elbows still and reach toward the ceiling", "Let your shoulder blades settle back down slowly"],
-    tip: "Use light dumbbells. The reach is small.",
+    tip: "Use light dumbbells or go unweighted. Keep the reach small.",
     video: demoClip("_WtiE3R-MLk", "wide", 11, 22),
     alts: [],
   },
@@ -142,19 +142,19 @@ const upperBody = {
   title: "Workout A · Upper Body", color: "#8a5cf6",
   moves: ["floorPress", "bentOverRow", "overheadPress", "serratusPunch"],
   prescription: {
-    floorPress: { sets: 2, reps: "10–15 reps" },
-    bentOverRow: { sets: 2, reps: "10–15 reps" },
-    overheadPress: { sets: 1, reps: "8–12 reps" },
-    serratusPunch: { sets: 1, reps: "10–15 reps" },
+    floorPress: "10–15 reps",
+    bentOverRow: "10–15 reps",
+    overheadPress: "8–12 reps",
+    serratusPunch: "12–15 reps · light or unweighted",
   },
 };
 const lowerBody = {
   title: "Workout B · Lower Body & Core", color: "#e8336b",
   moves: ["gobletSquat", "rdl", "suitcaseMarch"],
   prescription: {
-    gobletSquat: { sets: 2, reps: "12–20 reps" },
-    rdl: { sets: 2, reps: "12–20 reps" },
-    suitcaseMarch: { sets: 1, reps: "30 sec each side" },
+    gobletSquat: "12–20 reps",
+    rdl: "12–20 reps",
+    suitcaseMarch: "30 alternating lifts per hand · 15 per leg",
   },
 };
 window.DEFAULT_DAYS = [
@@ -165,10 +165,12 @@ window.DEFAULT_DAYS = [
 ];
 
 window.RULES = [
-  "Good burn is the goal — not exhaustion",
-  "Finish each set with 1–3 good reps left",
-  "If form breaks, stop the set",
-  "Sharp pain or dizziness = stop",
+  "Complete every exercise before starting the next circuit round",
+  "Rest 30–60 seconds between exercises, longer if needed",
+  "Use your 20 lb dumbbells where comfortable",
+  "Maintain controlled form",
+  "Avoid movements that aggravate your shoulder",
+  "When you’re ready, set My Plan to three complete rounds",
 ];
 
 // Who demonstrates each video (for the Videos: Women / Men setting). Unlisted ids (animations,

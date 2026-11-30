@@ -31,7 +31,7 @@
       </div>
 
       <div class="rounds">
-        <span class="rounds-label">Sets per move</span>
+        <span class="rounds-label" id="homeRoundsLabel">Sets per move</span>
         <div class="rounds-pick" id="roundsPick"></div>
         <span class="rounds-time" id="roundsTime"></span>
         <details class="setting-help" data-help="sets"><summary aria-label="Help with sets per move">?</summary></details>
@@ -46,8 +46,7 @@
         <div class="setting"><span>Demo videos with</span><div class="seg" id="coachSeg"></div><details class="setting-help" data-help="videos"><summary aria-label="Help with demo video preferences">?</summary></details></div>
         <h3>During a workout</h3>
         <div class="keys">
-          <div><kbd>Space</kbd> pause / play</div>
-          <div><kbd>Space</kbd><kbd>Space</kbd> or <kbd>Enter</kbd> next move</div>
+          <div><kbd>Space</kbd> or <kbd>Enter</kbd> advance</div>
           <div><kbd>←</kbd> go back</div>
           <div><kbd>F</kbd> full screen</div>
           <div><kbd>V</kbd> try another video</div>
@@ -80,8 +79,8 @@
     <div class="ambient"></div>
     <header class="menu-head">
       <button class="hud-btn" id="pvBack">◀ Back</button>
-      <div class="pv-head"><h1>My Plan</h1><span id="pvSub"></span></div>
-      <div class="menu-rounds"><span>Sets per move</span><div class="seg" id="pvRounds"></div><details class="setting-help" data-help="sets"><summary aria-label="Help with sets per move">?</summary></details></div>
+      <div class="pv-head"><h1>My Plan</h1><span id="pvSub"></span><span id="pvFormGuide">Use 20 lb dumbbells where comfortable. Keep reps controlled and skip movements that aggravate your shoulder.</span></div>
+      <div class="menu-rounds"><span id="pvRoundLabel">Rounds</span><div class="seg" id="pvRounds" role="group" aria-labelledby="pvRoundLabel"></div><details class="setting-help" data-help="rounds"><summary aria-label="Help with My Plan rounds">?</summary></details></div>
     </header>
     <div class="pv-body">
       <div class="workout-order" id="planOrder">
@@ -159,6 +158,14 @@
         </div>
         <div class="seg pick-filters" id="pickFilters"></div>
         <div class="pick-grid" id="pickGrid"></div>
+        <dialog id="pickDetails" class="sheet-card pick-detail" aria-labelledby="pickDetailTitle">
+          <h2 id="pickDetailTitle"></h2>
+          <div class="muscle-card" id="pickDetailMuscles" aria-label="Muscles worked"></div>
+          <div class="pick-detail-actions">
+            <button class="hud-btn" type="button" id="pickDetailClose">Back to results</button>
+            <button class="big-btn" type="button" id="pickDetailAdd"></button>
+          </div>
+        </dialog>
       </div>
     </div>
   </main>
@@ -205,8 +212,7 @@
       <div class="video-wrap" id="videoWrap">
         <div class="video-box" id="videoBox">
           <div id="player"></div>
-          <div class="shield" id="shield" title="Click to pause / play"></div>
-          <div class="paused-badge hidden" id="pausedBadge">PAUSED<small>press Space</small></div>
+          <div class="shield" aria-hidden="true"></div>
           <div class="video-error hidden" id="videoError">Video didn't load.<br>Tap “Other video” to try another.</div>
         </div>
       </div>
@@ -219,6 +225,7 @@
           <div id="exerciseSet" class="exercise-set-current"></div>
           <div id="exerciseSetBadges" class="exercise-set-badges"></div>
           <div id="lastSet" class="last-set hidden"></div>
+          <div id="restGuide" class="last-set hidden">Rest 30–60 sec between exercises, longer if needed.</div>
         </section>
         <div class="badges" id="badges"></div>
         <div class="side-label hidden" id="sideLabel"></div>
@@ -231,7 +238,6 @@
 
     <div class="controls">
       <button class="ctl" id="backBtn"><span class="ic">◀</span><span>Back</span></button>
-      <button class="ctl" id="pauseBtn"><span class="ic" id="pauseIc">❚❚</span><span id="pauseTxt">Pause</span></button>
       <button class="ctl primary" id="nextBtn"><span class="ic">✓</span><span id="nextTxt">Done – Next</span></button>
       <button class="ctl small" id="favBtn"><span class="ic" id="favIc">♡</span><span>Favorite</span></button>
       <button class="ctl small" id="nopeBtn"><span class="ic">⊘</span><span>Not for me</span></button>
