@@ -31,9 +31,10 @@
       </div>
 
       <div class="rounds">
-        <span class="rounds-label">Rounds</span>
+        <span class="rounds-label">Sets per move</span>
         <div class="rounds-pick" id="roundsPick"></div>
         <span class="rounds-time" id="roundsTime"></span>
+        <details class="setting-help" data-help="sets"><summary aria-label="Help with sets per move">?</summary></details>
       </div>
 
     </footer>
@@ -41,8 +42,8 @@
     <div class="sheet hidden" id="sheet">
       <div class="sheet-card">
         <h2>Settings</h2>
-        <div class="setting"><span>App sounds</span><div class="seg" id="beepSeg"></div></div>
-        <div class="setting"><span>Demo videos with</span><div class="seg" id="coachSeg"></div></div>
+        <div class="setting"><span>App sounds</span><div class="seg" id="beepSeg"></div><details class="setting-help" data-help="sounds"><summary aria-label="Help with app sounds">?</summary></details></div>
+        <div class="setting"><span>Demo videos with</span><div class="seg" id="coachSeg"></div><details class="setting-help" data-help="videos"><summary aria-label="Help with demo video preferences">?</summary></details></div>
         <h3>During a workout</h3>
         <div class="keys">
           <div><kbd>Space</kbd> pause / play</div>
@@ -80,9 +81,17 @@
     <header class="menu-head">
       <button class="hud-btn" id="pvBack">◀ Back</button>
       <div class="pv-head"><h1>My Plan</h1><span id="pvSub"></span></div>
-      <div class="menu-rounds"><span>Rounds</span><div class="seg" id="pvRounds"></div></div>
+      <div class="menu-rounds"><span>Sets per move</span><div class="seg" id="pvRounds"></div><details class="setting-help" data-help="sets"><summary aria-label="Help with sets per move">?</summary></details></div>
     </header>
     <div class="pv-body">
+      <div class="workout-order" id="planOrder">
+        <div class="seg" role="group" aria-label="Workout order">
+          <button type="button" data-order="circuit" aria-pressed="true">Circuit</button>
+          <button type="button" data-order="straight" aria-pressed="false">Straight sets</button>
+        </div>
+        <p></p>
+        <details class="setting-help" data-help="order"><summary>Compare styles</summary></details>
+      </div>
       <section class="pv-week" aria-label="This week's workouts">
         <div class="pv-week-h"><span class="pv-week-t">This week</span><span class="pv-week-sub" id="pvWeekSub"></span><span class="pv-week-bar" id="pvWeekBar"></span></div>
         <div class="pv-days" id="pvDays"></div>
@@ -97,12 +106,20 @@
     <header class="menu-head">
       <button class="hud-btn" id="menuBack">◀ Back</button>
       <h1>Build a workout</h1>
-      <div class="menu-rounds"><span>Rounds</span><div class="seg" id="menuRounds"></div></div>
+      <div class="menu-rounds"><span>Sets per move</span><div class="seg" id="menuRounds"></div><details class="setting-help" data-help="sets"><summary aria-label="Help with sets per move">?</summary></details></div>
     </header>
     <div class="menu-body">
       <nav class="areas" id="areas" aria-label="Body areas"></nav>
       <section class="setbox">
         <div class="set-head"><h2 id="setTitle"></h2><span id="setSub"></span></div>
+        <div class="workout-order" id="menuOrder">
+          <div class="seg" role="group" aria-label="Workout order">
+            <button type="button" data-order="circuit" aria-pressed="true">Circuit</button>
+            <button type="button" data-order="straight" aria-pressed="false">Straight sets</button>
+          </div>
+          <p></p>
+          <details class="setting-help" data-help="order"><summary>Compare styles</summary></details>
+        </div>
         <ol class="set-list" id="setList"></ol>
         <div class="set-actions">
           <div class="set-tools">
@@ -115,7 +132,10 @@
         </div>
       </section>
       <aside class="coverage">
-        <h3>Coverage</h3>
+        <div class="coverage-title">
+          <h3>Coverage</h3>
+          <details class="setting-help" data-help="coverage"><summary aria-label="Help with muscle coverage">?</summary></details>
+        </div>
         <div class="cov-slider">
           <input type="range" id="coverRange" min="0" max="100" step="1" value="0" aria-label="How much of this area to cover">
           <div class="cov-ticks" id="coverTicks"></div>
@@ -178,7 +198,7 @@
         <span id="tRound" class="pill"></span>
         <span id="tMove" class="pill"></span>
       </div>
-      <div class="progress" id="progress"></div>
+      <div class="progress" id="progress" aria-hidden="true"></div>
     </div>
 
     <div class="stage">
@@ -195,6 +215,11 @@
         <div class="phase" id="phase" aria-live="polite"></div>
         <h2 class="ex-name" id="exName"></h2>
         <div class="ex-reps" id="exReps"></div>
+        <section class="exercise-sets" aria-label="Sets for this exercise">
+          <div id="exerciseSet" class="exercise-set-current"></div>
+          <div id="exerciseSetBadges" class="exercise-set-badges"></div>
+          <div id="lastSet" class="last-set hidden"></div>
+        </section>
         <div class="badges" id="badges"></div>
         <div class="side-label hidden" id="sideLabel"></div>
         <ul class="cues" id="cues"></ul>

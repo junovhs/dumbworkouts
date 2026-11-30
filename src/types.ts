@@ -93,8 +93,10 @@ interface PlannerApi {
   TEMPLATES: Record<string, PlanTemplate>;
   FLAGS: Record<string, string[]>;
 }
+type SetOrder = "circuit" | "straight";
 interface WorkoutSettings {
   rounds: number;
+  setOrder: SetOrder;
   beeps: boolean;
   coach: "any" | "f" | "m";
 }
@@ -126,11 +128,13 @@ interface WizardState {
   /** plan without coverage extras, and what the Coverage slider can add to it */
   base?: WorkoutPlan; info?: PlanCoverInfo;
 }
-interface WorkoutStep { key: string; round: number; idx: number }
+interface WorkoutStep { key: string; idx: number; set: number; setCount: number }
 interface WorkoutSession {
   day: WorkoutDay;
   rounds: number;
+  setOrder: SetOrder;
   steps: WorkoutStep[];
+  completed: Set<number>;
   i: number;
   paused: boolean;
   started: number;

@@ -58,6 +58,7 @@
   }
   const settings: WorkoutSettings = {
     rounds: store.get("rounds", 1),
+    setOrder: store.get<string>("setOrder", "circuit") === "straight" ? "straight" : "circuit",
     beeps: store.get("beeps", true),
     coach: store.get("coach", "any"),   // videos by: "any" | "f" (women) | "m" (men)
   };
@@ -116,7 +117,7 @@
   const progId = () => (plan ? plan.id : "upper-lower");
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayLabel = (day: WorkoutDay) => day.weekday === undefined ? `Day ${day.n}` : weekdays[day.weekday];
-  const prescribedSets = (day: WorkoutDay) => day.moves.flatMap((k) => Array<string>(day.prescription[k].sets).fill(k));
+  const prescribedSetCount = (day: WorkoutDay) => day.moves.reduce((total, key) => total + day.prescription[key].sets, 0);
   const savePlan = () => store.set("plan", plan);
   // "swap a couple each week" plans refresh on the first visit of a new week
   function refreshPlan() {
@@ -248,7 +249,7 @@
         <div class="p-body">
           <h2 class="p-title">MY<br>PLAN</h2>
           <div class="p-meta"><span>${days.length} days</span><span>${plan ? FOCUS_LABEL[plan.answers.focus] : "Days 1–4"}</span></div>
-          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? prescribedSets(x).length + " sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
+          <ol class="p-moves">${days.map((x, j) => `<li data-j="${j}"><span>${dayLabel(x)} · ${x.title}</span><em>${doneThisWeek(x.n) ? "✓ done" : x.n === sug ? "up next" : x.prescription ? prescribedSetCount(x) + " sets" : x.moves.length + " moves"}</em></li>`).join("")}</ol>
           <button class="p-go">OPEN</button>
         </div>` : d.menu ? `${art}
         <div class="p-top"><span class="p-day">YOUR WAY</span></div>
@@ -755,7 +756,8 @@
       </button>`).join("");
     $("areas").querySelectorAll<UIElement>(".area").forEach((b) => (b.onclick = () => selectArea(+b.dataset.i, !!muscleFocus)));
     $("setTitle").textContent = muscleFocus ? `${focusName()} workout` : area.kind === "set" ? area.name : `${area.name.replace("♥ ", "")} workout`;
-    $("setSub").textContent = menuSet.length ? `${menuSet.length} move${menuSet.length > 1 ? "s" : ""} · ${settings.rounds} round${settings.rounds > 1 ? "s" : ""} · ${minutesFor(settings.rounds, menuSet.length)}` : "";
+    $("setSub").textContent = menuSet.length ? `${menuSet.length} move${menuSet.length > 1 ? "s" : ""} · ${menuSet.length * settings.rounds} total sets · ${minutesFor(settings.rounds, menuSet.length)}` : "";
+    renderWorkoutOrder("menuOrder", renderMenu);
     $("setList").innerHTML = menuSet.map((k, j) => {
       const e = EX[k], v = previewVideo(k);
       return `<li class="srow${menuExtra.has(k) ? " extra" : ""}">
@@ -842,6 +844,37 @@
 
 
   // ---------- MY PLAN: this week's days, framed together, plus a card to change the plan ----------
+  function renderWorkoutOrder(id: string, render: () => void) {
+    const control = $(id);
+    control.querySelector("p").textContent = settings.setOrder === "circuit"
+      ? "Do one set of each exercise to finish a round. Later rounds only include exercises with sets left."
+      : "Finish all sets of one exercise before moving to the next.";
+    control.querySelectorAll<UIElement>("[data-order]").forEach((button) => {
+      const order = button.dataset.order as SetOrder;
+      button.setAttribute("aria-pressed", String(settings.setOrder === order));
+      button.onclick = () => {
+        if (settings.setOrder === order) return;
+        settings.setOrder = order;
+        save("setOrder");
+        render();
+      };
+    });
+  }
+
+  function planSetList(day: WorkoutDay, steps: WorkoutStep[]): string {
+    const reps = (key: string) => day.prescription?.[key].reps ?? EX[key].reps;
+    if (settings.setOrder === "straight") {
+      return `<ol class="pv-set-list">${steps.filter((step) => step.set === 1).map(({ key, setCount }) =>
+        `<li><span>${EX[key].name}</span><small>${setCount} ${setCount === 1 ? "set" : "sets"} · ${reps(key)}</small></li>`).join("")}</ol>`;
+    }
+    return Array.from({ length: roundCount(steps) }, (_, i) => {
+      const round = i + 1;
+      const moves = steps.filter((step) => step.set === round);
+      return `<section class="pv-round"><h3>Round ${round}</h3><ol class="pv-set-list">${moves.map(({ key }) =>
+        `<li><span>${EX[key].name}</span><small>${reps(key)}</small></li>`).join("")}</ol></section>`;
+    }).join("");
+  }
+
   let pvFocus = 0;
   function openPlanView() {
     stopPreview();
@@ -854,19 +887,21 @@
   }
   function renderPlanView() {
     const days = program(), sug = suggestedDay(), done = days.filter((d) => doneThisWeek(d.n)).length;
+    renderWorkoutOrder("planOrder", renderPlanView);
     $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order` : "Rest on Wednesday, Saturday and Sunday · finish each set with 1–3 good reps left";
     $("pvWeekSub").innerHTML = `<b>${done}</b> of ${days.length} done this week`;
     $("pvWeekBar").style.setProperty("--p", `${(done / days.length) * 100}%`);
     $("pvDays").innerHTML = days.map((d, i) => {
       const dn = doneThisWeek(d.n);
+      const steps = buildSteps(d, settings.rounds, settings.setOrder);
       return `<article class="pv-day${dn ? " done" : ""}${i === pvFocus ? " focused" : ""}" data-i="${i}" style="--c:${d.color}">
         <div class="pv-art"><img alt="" data-k="${d.moves[0]}"><div class="pv-shade"></div>
           ${dn ? `<div class="pv-check" title="Done ${fmtDate(dn.date)}">✓</div>` : ""}
           <div class="pv-top"><span class="pv-n">${dayLabel(d)}</span>${dn ? `<span class="pv-when">${fmtDate(dn.date)}</span>` : d.n === sug ? '<span class="pv-next">UP NEXT</span>' : ""}</div>
           <h2>${d.title.replace(/ \+ /g, "<br>+ ")}</h2>
         </div>
-        <div class="pv-meta"><span>${d.prescription ? prescribedSets(d).length + " sets" : d.moves.length + " moves"}</span><span>${d.prescription ? "10–15" : "~" + estMinutes(d.moves.length, settings.rounds)} min</span><span>${dumbbellRange(d)}</span></div>
-        <ol class="pv-moves">${d.moves.map((k) => `<li>${EX[k].name}${d.prescription ? ` · ${d.prescription[k].sets} × ${d.prescription[k].reps}` : ""}</li>`).join("")}</ol>
+        <div class="pv-meta"><strong>${steps.length} sets</strong><span>${d.prescription ? "10–15" : "~" + estMinutes(d.moves.length, settings.rounds)} min</span><span>${dumbbellRange(d)}</span></div>
+        <div class="pv-moves">${planSetList(d, steps)}</div>
         <button class="pv-go">${dn ? "Do it again" : "Start"}</button>
       </article>`;
     }).join("");
@@ -1131,11 +1166,11 @@
   function offerFor(v) {
     const lvl = plan ? plan.answers.level : null, LV = ["new", "back", "regular"];
     if (v === "easy") {
-      if (settings.rounds < 3) return { text: `Ready for more?`, label: `Do ${settings.rounds + 1} rounds next time`, act: () => { settings.rounds++; save("rounds"); } };
+      if (settings.rounds < 3) return { text: `Ready for more?`, label: "Add a set to each move", act: () => { settings.rounds++; save("rounds"); } };
       if (plan && lvl !== "regular") return { text: "Ready for harder moves?", label: "Use harder variations", act: () => { plan.answers.level = LV[LV.indexOf(lvl) + 1]; rebuildPlan(); } };
     }
     if (v === "hard") {
-      if (settings.rounds > 1) return { text: "Let's ease off.", label: `Go back to ${settings.rounds - 1} round${settings.rounds > 2 ? "s" : ""}`, act: () => { settings.rounds--; save("rounds"); } };
+      if (settings.rounds > 1) return { text: "Let's ease off.", label: "Do one fewer set per move", act: () => { settings.rounds--; save("rounds"); } };
       if (plan && lvl !== "new") return { text: "Let's ease off.", label: "Use simpler moves", act: () => { plan.answers.level = LV[LV.indexOf(lvl) - 1]; rebuildPlan(); } };
     }
     return null;
@@ -1226,7 +1261,7 @@
         <div class="stat"><b>${inMonth.length}</b><span>this month</span></div>
         <div class="stat"><b>${mins}</b><span>minutes this month</span></div>
         <div class="stat"><b>${h.length}</b><span>all-time</span></div>
-        <div class="stat"><b>${settings.rounds}</b><span>rounds now</span></div>
+        <div class="stat"><b>${settings.rounds}</b><span>sets per custom move</span></div>
       </div>
       ${feels.length ? `<div class="cfeel"><b>How the last ${feels.length} felt</b>
         <div class="cfeel-bar">${feels.map((x) => `<i class="f-${x.feel}" title="${x.feel}"></i>`).join("")}</div>
@@ -1235,7 +1270,8 @@
         <b>${new Date(calSel + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>
         ${(days.get(calSel) || []).map((x) => {
           const e = entryInfo(x);
-          const amount = x.prog === "upper-lower" ? `${x.sets ?? 5} sets` : `${x.rounds} round${x.rounds > 1 ? "s" : ""}`;
+          const sets = x.sets ?? (x.prog === "upper-lower" ? 5 : undefined);
+          const amount = sets === undefined ? `${x.rounds} round${x.rounds > 1 ? "s" : ""}` : `${sets} ${sets === 1 ? "set" : "sets"}`;
           return `<div class="crow" style="--c:${e.color}"><span>${e.title}</span><em>${amount} · ${Math.max(1, x.minutes || 0)} min${x.feel ? " · " + { easy: "too easy", right: "just right", hard: "too hard" }[x.feel] : ""}</em></div>`;
         }).join("") || `<div class="cnone">${calSel === today ? "Nothing yet today. Let's go!" : "Rest day"}</div>`}
       </div>`;
@@ -1321,9 +1357,14 @@
   let S: WorkoutSession | null = null;
   const encouragement = ["You’ve got this!", "Make every rep count.", "One clean rep at a time.", "Keep it steady.", "Strong and controlled."];
   const sidesFor = (step: WorkoutStep) => EX[step.key].timed?.sides ?? [];
-  function buildSteps(day: WorkoutDay, rounds: number): WorkoutStep[] {
-    const moves = day.prescription ? prescribedSets(day) : day.moves;
-    return Array.from({ length: rounds }, (_, r) => moves.map((key, idx) => ({ key, round: r + 1, idx }))).flat();
+  const roundCount = (steps: WorkoutStep[]) => Math.max(0, ...steps.map((step) => step.setCount));
+  function buildSteps(day: WorkoutDay, rounds: number, order: SetOrder): WorkoutStep[] {
+    const steps = day.moves.flatMap((key, idx) => {
+      const setCount = day.prescription?.[key].sets ?? rounds;
+      return Array.from({ length: setCount }, (_, i) => ({ key, idx, set: i + 1, setCount }));
+    });
+    if (order === "circuit") steps.sort((a, b) => a.set - b.set || a.idx - b.idx);
+    return steps;
   }
 
   function startSession(n) {
@@ -1332,7 +1373,9 @@
     unlockAudio();
     sfx("start");
     const rounds = day.prescription ? 1 : settings.rounds;
-    S = { day, rounds, steps: buildSteps(day, rounds), i: 0, side: 0, paused: false, started: Date.now(), spaceBlockUntil: Date.now() + 600 };
+    const setOrder = settings.setOrder;
+    S = { day, rounds, setOrder, steps: buildSteps(day, rounds, setOrder), completed: new Set(), i: 0, side: 0, paused: false,
+      started: Date.now(), spaceBlockUntil: Date.now() + 600 };
     document.documentElement.style.setProperty("--accent", day.color);
     show("session");
     requestWakeLock();
@@ -1355,7 +1398,7 @@
       const dot = document.createElement("span");
       dot.className = "dot";
       dot.dataset.j = String(j);
-      dot.title = S.day.prescription ? `Set ${j + 1}: ${EX[st.key].name}` : `Round ${st.round}: ${EX[st.key].name}`;
+      dot.title = `${EX[st.key].name} · Set ${st.set}`;
       p.appendChild(dot);
     });
   }
@@ -1367,8 +1410,19 @@
     const sides = sidesFor(st), moreSides = S.side + 1 < sides.length;
     const finalSet = S.i === S.steps.length - 1;
     $("tDay").textContent = S.day.custom ? S.day.custom : `${dayLabel(S.day)} · ${S.day.title}`;
-    $("tRound").textContent = S.day.prescription ? "" : `Round ${st.round} of ${S.rounds}`;
-    $("tMove").textContent = S.day.prescription ? `Set ${S.i + 1} of ${S.steps.length}` : `Move ${st.idx + 1} of ${S.day.moves.length}`;
+    $("tRound").textContent = S.setOrder === "circuit" ? `Circuit · Round ${st.set} of ${roundCount(S.steps)}` : "Straight sets";
+    $("tMove").textContent = `${S.completed.size} of ${S.steps.length} sets complete`;
+    $("exerciseSet").textContent = `Set ${st.set} of ${st.setCount} for this move`;
+    $("exerciseSetBadges").innerHTML = S.steps.map((step, i) => {
+      if (step.idx !== st.idx) return "";
+      const complete = S.completed.has(i);
+      const state = complete ? "complete" : i === S.i ? "active" : "pending";
+      const label = complete ? "complete" : i === S.i ? "in progress" : i > S.i ? "upcoming" : "skipped";
+      return `<span class="exercise-set-badge ${state}">${complete ? "✓ " : ""}Set ${step.set} ${label}</span>`;
+    }).join("");
+    const last = S.steps[[...S.completed].at(-1)];
+    $("lastSet").classList.toggle("hidden", !last || last.idx === st.idx);
+    $("lastSet").textContent = last ? `✓ ${EX[last.key].name} · Set ${last.set} complete` : "";
     const cheer = document.createElement("span");
     cheer.textContent = finalSet && !moreSides ? "Finish strong!" : encouragement[S.i % encouragement.length];
     $("phase").replaceChildren(cheer);
@@ -1385,7 +1439,7 @@
     $("nextTxt").textContent = moreSides ? "Switch sides" : finalSet ? "Finish!" : "Done – Next";
     document.querySelectorAll<UIElement>("#progress .dot").forEach((d) => {
       const j = +d.dataset.j;
-      d.className = "dot" + (j < S.i ? " done" : j === S.i ? " now" : "");
+      d.className = "dot" + (j === S.i ? " now" : S.completed.has(j) ? " done" : "");
     });
     renderPause();
     renderFavBtn();
@@ -1407,7 +1461,8 @@
     if (S.side + 1 < sidesFor(S.steps[S.i]).length) return enterStep(S.i, S.side + 1);
     advanceSet();
   }
-  function advanceSet() {
+  function advanceSet(complete = true) {
+    if (complete) S.completed.add(S.i);
     if (S.i >= S.steps.length - 1) return finish();
     enterStep(S.i + 1);
   }
@@ -1438,7 +1493,7 @@
   function finish() {
     const h = history();
     h.push({ day: S.day.custom ? null : S.day.n, prog: S.day.custom ? null : progId(), custom: S.day.custom, title: S.day.title, color: S.day.color,
-      moves: S.day.moves.length, rounds: S.rounds, sets: S.day.prescription ? S.steps.length : undefined,
+      moves: S.day.moves.length, rounds: S.rounds, sets: S.completed.size,
       date: new Date().toISOString(), minutes: Math.round((Date.now() - S.started) / 60000) });
     store.set("history", h.slice(-500));
     // "new moves every time" plans re-roll a workout once it's done
@@ -1449,8 +1504,8 @@
     beep(523, 0.15); setTimeout(() => beep(659, 0.15), 160); setTimeout(() => beep(784, 0.3), 320);
     endSession();
     $("doneTitle").textContent = `${S.day.title} done!`;
-    const amount = S.day.prescription ? `${S.steps.length} sets` : `${S.rounds} round${S.rounds > 1 ? "s" : ""}`;
-    $("doneSub").textContent = `${amount} complete. Nice work!`;
+    const total = S.steps.length;
+    $("doneSub").textContent = `${S.completed.size} of ${total} ${total === 1 ? "set" : "sets"} complete. Nice work!`;
     const st = streak();
     const nx = program()[suggestedDay() - 1];
     $("doneNext").textContent = `${st > 1 ? `🔥 ${st}-day streak · ` : ""}Next time: ${dayLabel(nx)} · ${nx.title}`;
@@ -1467,7 +1522,7 @@
     if (!confirm(`Never show "${EX[k].name}" again?`)) return;
     notForMe(k);
     flash("WON'T SHOW AGAIN");
-    advanceSet();
+    advanceSet(false);
   }
   function flash(text) {
     const f = document.createElement("div");
@@ -1578,6 +1633,7 @@
     // text fields keep their keys; a focused slider keeps its arrows but still lets Esc go back
     if ((tgt.tagName === "INPUT" && (tgt.type !== "range" || e.key !== "Escape")) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
+    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help")) return;
     if (view === "home") {
       if (welcomeOpen()) {
         if (k === "Escape") { e.preventDefault(); closeWelcome(); }
@@ -1717,7 +1773,7 @@
   // Keep keyboard focus out of buttons so Space/Enter always go to our handler.
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
-    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog")) b.blur();
+    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog, .workout-order")) b.blur();
   });
 
   $("shield").onclick = togglePause;
@@ -1780,6 +1836,45 @@
   $("welcomeClose").onclick = closeWelcome;
   $("welcome").addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "welcome") closeWelcome(); });
   $("tourBtn").onclick = openWelcome;
+
+  const settingHelp = {
+    order: `<p><strong>Circuit · default.</strong> Do one set of each exercise in a round. Short sessions can move along while the muscles from the last exercise recover. A fast pace can leave you winded.</p>
+      <p><strong>Straight sets.</strong> Finish one exercise before starting the next. This makes it easy to rest between demanding sets or focus on a heavier lift. Longer breaks can extend the workout.</p>
+      <p>Both styles use the same prescribed sets and reps. Take a break whenever you need one to keep your form steady.</p>
+      <p><a href="https://pubmed.ncbi.nlm.nih.gov/18438256/" target="_blank" rel="noopener noreferrer">Study comparing the two styles</a></p>`,
+    sets: "<p>A set is one group of reps for one exercise. Custom workouts start at one set per move to keep sessions short. Add sets for more work. The built-in plan lists its own sets for each exercise.</p>",
+    sounds: "<p>App sounds are on by default for feedback such as the completion chime. Turn them off for a quiet workout. Demo videos always play muted.</p>",
+    videos: "<p>Anyone gives you the widest choice of demos. Choose Women or Men to prioritize a presenter preference. The app can use another clip if there’s no match.</p>",
+    coverage: "<p>Move left for a shorter workout focused on the big muscles. Move right to add exercises that cover more muscles in the selected area.</p>",
+  };
+  document.querySelectorAll<HTMLDetailsElement>(".setting-help").forEach((help) => {
+    const summary = help.querySelector("summary");
+    const panel = document.createElement("div");
+    panel.className = "help-panel";
+    panel.innerHTML = settingHelp[help.dataset.help];
+    help.append(panel);
+    let pinned = false;
+    help.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") help.open = true; });
+    help.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse" && !pinned && !panel.contains(document.activeElement)) help.open = false;
+    });
+    summary.onclick = (e) => {
+      e.preventDefault();
+      pinned = !pinned;
+      help.open = pinned;
+    };
+    help.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !help.open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pinned = help.open = false;
+      summary.focus();
+    });
+    document.addEventListener("click", (e) => {
+      if (help.contains(e.target as Node)) return;
+      pinned = help.open = false;
+    });
+  });
 
   renderHome();
   if (DEMO) {
