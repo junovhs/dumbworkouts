@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp index.html styles.css dist/",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "npm run typecheck && tsc -p tsconfig.json && esbuild src/account.mts --bundle --minify --target=es2022 --outfile=dist/account.js && node -e \"for (const path of ['index.html','styles.css']) require('node:fs').copyFileSync(path,'dist/'+path)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc --target es2022 --module nodenext --strict --skipLibCheck --noEmit src/account.mts"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
   }
 }

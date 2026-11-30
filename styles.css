@@ -381,7 +381,13 @@ kbd {
 }
 
 /* ---------------- PLAN: wizard, feel, favorites, saved sets ---------------- */
-.hud-left { justify-self: start; display: flex; gap: 10px; }
+.hud-left { justify-self: start; display: flex; flex-wrap: wrap; gap: 10px; }
+#accountDialog { margin: auto; width: min(420px, calc(100% - 32px)); color: var(--ink, #fff); }
+#accountDialog::backdrop { background: rgb(0 0 0 / 72%); }
+#accountDialog .setting + .setting { margin-top: 4px; }
+#accountDialog input { width: min(100%, 225px); padding: 8px 10px; background: #0a0a0c; color: inherit; border: 1px solid var(--line); border-radius: 8px; }
+#accountDialog .hud-btn { margin-top: 10px; }
+#accountStatus:empty { display: none; }
 .plan-card .p-title { color: #fff; }
 .plan-card .p-moves li em { white-space: normal; text-align: right; }
 #wizard { position: relative; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }

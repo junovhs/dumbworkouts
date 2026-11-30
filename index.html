@@ -27,6 +27,7 @@
         <button class="hud-btn" id="settingsBtn">Settings</button>
         <button class="hud-btn" id="calBtn">Calendar</button>
         <button class="hud-btn" id="tourBtn">Tour</button>
+        <button class="hud-btn hidden" id="accountBtn" type="button">Account</button>
       </div>
 
       <div class="rounds">
@@ -235,11 +236,19 @@
     </div>
   </main>
 
+  <dialog class="sheet-card" id="accountDialog" aria-labelledby="accountTitle">
+    <h2 id="accountTitle">Account</h2>
+    <form id="accountForm"></form>
+    <p id="accountStatus" role="status" aria-live="polite"></p>
+    <button class="sheet-close" id="accountClose" type="button">Close</button>
+  </dialog>
+
   <script src="bodymap.js"></script>
   <script src="data.js"></script>
   <script src="library.js"></script>
   <script src="muscles.js"></script>
   <script src="plan.js"></script>
+  <script src="account.js"></script>
   <script src="app.js"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>

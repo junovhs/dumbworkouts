@@ -1,15 +1,23 @@
 /* Dumbbell Workouts — guided player. Compiled from TypeScript for browser delivery. */
-(() => {
+(async () => {
+  const account = (window as Window & {
+    workoutAccount?: Promise<{ prefix: string; save: (key: string, json: string) => void } | null>;
+  }).workoutAccount;
+  const accountStore = account ? await account.catch(() => null) : null;
   const $ = (id: string): UIElement => document.getElementById(id) as UIElement;
   const EX = window.EXERCISES, DAYS = window.DEFAULT_DAYS;
 
   // ---------- persisted settings ----------
   // ?demo keeps its own sample data under "demo:" so it never touches the visitor's real progress.
   const DEMO = new URLSearchParams(location.search).has("demo");
-  const NS = DEMO ? "demo:" : "";
+  const NS = DEMO ? "demo:" : accountStore?.prefix ?? "";
   const store = {
     get<T>(k: string, d: T): T { try { const v = localStorage.getItem(NS + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-    set<T>(k: string, v: T): void { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch {} },
+    set<T>(k: string, v: T): void {
+      const json = JSON.stringify(v);
+      try { localStorage.setItem(NS + k, json); } catch {}
+      accountStore?.save(k, json);
+    },
   };
   if (DEMO) seedDemo();
 
@@ -1223,7 +1231,11 @@
         <span>${fc("easy")} too easy · ${fc("right")} just right · ${fc("hard")} too hard</span></div>` : ""}
       <div class="csel">
         <b>${new Date(calSel + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</b>
-        ${(days.get(calSel) || []).map((x) => { const e = entryInfo(x); return `<div class="crow" style="--c:${e.color}"><span>${e.title}</span><em>${x.rounds} round${x.rounds > 1 ? "s" : ""} · ${Math.max(1, x.minutes || 0)} min${x.feel ? " · " + { easy: "too easy", right: "just right", hard: "too hard" }[x.feel] : ""}</em></div>`; }).join("") || `<div class="cnone">${calSel === today ? "Nothing yet today. Let's go!" : "Rest day"}</div>`}
+        ${(days.get(calSel) || []).map((x) => {
+          const e = entryInfo(x);
+          const amount = x.prog === "upper-lower" ? "5 sets" : `${x.rounds} round${x.rounds > 1 ? "s" : ""}`;
+          return `<div class="crow" style="--c:${e.color}"><span>${e.title}</span><em>${amount} · ${Math.max(1, x.minutes || 0)} min${x.feel ? " · " + { easy: "too easy", right: "just right", hard: "too hard" }[x.feel] : ""}</em></div>`;
+        }).join("") || `<div class="cnone">${calSel === today ? "Nothing yet today. Let's go!" : "Rest day"}</div>`}
       </div>`;
   }
 
@@ -1506,6 +1518,7 @@
   const ytReady = new Promise<void>((r) => (ytResolve = r));
   let player: YT.Player | null = null, playerReady = false, pendingVideo: ExerciseVideo | null = null;
   window.onYouTubeIframeAPIReady = () => {
+    if (player) return;
     ytResolve();
     player = new YT.Player("player", {
       host: "https://www.youtube-nocookie.com",
@@ -1524,6 +1537,7 @@
       },
     });
   };
+  if (typeof YT !== "undefined" && typeof YT.Player === "function") window.onYouTubeIframeAPIReady();
 
   let currentKey = null;
   function loadVideoFor(key) {
@@ -1585,6 +1599,7 @@
 
   // ---------- input ----------
   document.addEventListener("keydown", (e) => {
+    if (document.querySelector<HTMLDialogElement>("#accountDialog").open) return;
     const tgt = e.target as HTMLInputElement;
     // text fields keep their keys; a focused slider keeps its arrows but still lets Esc go back
     if ((tgt.tagName === "INPUT" && (tgt.type !== "range" || e.key !== "Escape")) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1726,7 +1741,10 @@
   const DOUBLE_TAP_MS = 400;
   let lastSpace = 0;
   // Keep keyboard focus out of buttons so Space/Enter always go to our handler.
-  document.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (b) b.blur(); });
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button");
+    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog")) b.blur();
+  });
 
   $("shield").onclick = togglePause;
   $("pauseBtn").onclick = togglePause;
