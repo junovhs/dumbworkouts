@@ -1412,6 +1412,7 @@
 
   // ---------- SESSION ----------
   let S: WorkoutSession | null = null;
+  type WorkoutBeat = "start" | "complete" | "switch" | "back" | "skip";
   const encouragement = ["You’ve got this!", "Make every rep count.", "One clean rep at a time.", "Keep it steady.", "Strong and controlled."];
   const sidesFor = (step: WorkoutStep) => EX[step.key].sides ?? EX[step.key].timed?.sides ?? [];
   const roundCount = (steps: WorkoutStep[]) => Math.max(0, ...steps.map((step) => step.setCount));
@@ -1437,11 +1438,65 @@
     enterStep(0);
   }
 
-  function enterStep(i: number, side = 0) {
+  function enterStep(i: number, side = 0, beat: WorkoutBeat = "start") {
+    const previous = S.steps[S.i], previousSide = S.side;
     S.i = i;
     S.side = side;
+    showSessionTools(false);
+    renderWorkoutCue(beat, previous, previousSide);
     renderStep();
     loadVideoFor(curMove(), true);
+    $("session").querySelector<HTMLElement>(".stage").scrollTop = 0;
+    $("panel").scrollTop = 0;
+  }
+
+  function renderWorkoutCue(beat: WorkoutBeat, previous: WorkoutStep, previousSide: number) {
+    const current = S.steps[S.i];
+    const newRound = S.setOrder === "circuit" && current.set > previous.set;
+    const sides = sidesFor(current);
+    let headline = "Let’s go!";
+    let detail = "";
+    let label = "First up";
+    let tone = "ready";
+    if (beat === "complete" || beat === "skip") {
+      label = newRound ? `Round ${current.set} · First up` : "Up next";
+      const previousName = EX[previous.key].name;
+      if (beat === "skip") {
+        headline = "Exercise skipped";
+        detail = previousName;
+      } else {
+        tone = "success";
+        detail = `✓ ${previousName} · Set ${previous.set}`;
+        if (newRound) {
+          const finishedRound = S.steps.every((step, i) => step.set !== previous.set || S.completed.has(i));
+          headline = finishedRound ? `Round ${previous.set} complete!` : `Round ${current.set} starts now!`;
+          tone = "round";
+        } else {
+          headline = previous.idx === current.idx ? `Set ${previous.set} complete!` : "Exercise complete!";
+          if (previous.idx === current.idx) label = `Up next · Set ${current.set}`;
+        }
+      }
+    } else if (beat === "switch") {
+      const isMarch = current.key === "suitcaseMarch";
+      headline = isMarch ? "Now switch hands and do it again!" : "Switch sides!";
+      detail = isMarch ? `✓ 30 lifts complete · ${sides[previousSide]}` : `✓ Side ${previousSide + 1} complete`;
+      label = isMarch ? "Next hand" : `Next · Side ${S.side + 1}`;
+      tone = "switch";
+    } else if (beat === "back") {
+      headline = "Back one step";
+      label = "Current exercise";
+    }
+    const template = document.querySelector<HTMLTemplateElement>("#workoutCueTemplate");
+    const content = template.content.cloneNode(true) as DocumentFragment;
+    content.querySelector(".cue-headline").textContent = headline;
+    content.querySelector(".cue-detail").textContent = detail;
+    content.querySelector(".cue-label").textContent = label;
+    content.querySelector("#exName").textContent = EX[current.key].name;
+    content.querySelector("#exReps").textContent = S.day.prescription?.[current.key] ?? EX[current.key].reps;
+    content.querySelector("#sideLabel").textContent = sides[S.side] ?? "";
+    const cue = $("workoutCue");
+    cue.dataset.tone = tone;
+    cue.replaceChildren(content);
   }
 
   function renderProgress() {
@@ -1462,7 +1517,6 @@
     const e = EX[key];
     const sides = sidesFor(st), moreSides = S.side + 1 < sides.length;
     const finalSet = S.i === S.steps.length - 1;
-    const nextRound = S.setOrder === "circuit" && S.steps[S.i + 1]?.set > st.set;
     $("tDay").textContent = S.day.custom ? S.day.custom : `${dayLabel(S.day)} · ${S.day.title}`;
     $("tRound").textContent = S.setOrder === "circuit" ? `Circuit · Round ${st.set} of ${roundCount(S.steps)}` : "Straight sets";
     $("tMove").textContent = `${S.completed.size} of ${S.steps.length} sets complete`;
@@ -1474,25 +1528,15 @@
       const label = complete ? "complete" : i === S.i ? "in progress" : i > S.i ? "upcoming" : "skipped";
       return `<span class="exercise-set-badge ${state}">${complete ? "✓ " : ""}Set ${step.set} ${label}</span>`;
     }).join("");
-    const last = S.steps[[...S.completed].at(-1)];
-    $("lastSet").classList.toggle("hidden", !last || last.idx === st.idx);
-    $("lastSet").textContent = last ? `✓ ${EX[last.key].name} · Set ${last.set} complete` : "";
     const cheer = document.createElement("span");
     cheer.textContent = finalSet && !moreSides ? "Finish strong!" : encouragement[S.i % encouragement.length];
     $("phase").replaceChildren(cheer);
-    $("exName").textContent = e.name;
-    $("exReps").textContent = S.day.prescription?.[key] ?? e.reps;
     $("badges").innerHTML = `<span class="badge db">${dumbbellText(e.dumbbells)}</span>` + e.primary.map((m) => `<span class="badge">${MUS[m].name}</span>`).join("");
     $("muscleCard").innerHTML = muscleCard(e);
     $("cues").innerHTML = e.cues.map((c) => `<li>${c}</li>`).join("");
     $("tip").classList.toggle("hidden", !e.tip);
     $("tip").textContent = e.tip ? "★ " + e.tip : "";
-    const side = $("sideLabel");
-    side.classList.toggle("hidden", sides.length === 0);
-    side.textContent = sides.length > 1 ? `Side ${S.side + 1} of ${sides.length} · ${sides[S.side]}` : sides[0] ?? "";
     $("restGuide").classList.toggle("hidden", !S.day.prescription);
-    $("nextTxt").textContent = moreSides ? (key === "suitcaseMarch" ? "Switch hands" : "Switch sides")
-      : finalSet ? "Finish!" : nextRound ? "Done · Next round" : "Done – Next";
     document.querySelectorAll<UIElement>("#progress .dot").forEach((d) => {
       const j = +d.dataset.j;
       d.className = "dot" + (j === S.i ? " now" : S.completed.has(j) ? " done" : "");
@@ -1505,20 +1549,26 @@
     if (view === "session" && sessionPlaying) repeatClip(player, sessionSelection);
   }
 
+  function showSessionTools(open: boolean) {
+    $("sessionToolsToggle").setAttribute("aria-expanded", String(open));
+    $("sessionTools").classList.toggle("open", open);
+  }
+  $("sessionToolsToggle").onclick = () => showSessionTools($("sessionToolsToggle").getAttribute("aria-expanded") !== "true");
+
   function next() {
-    if (S.side + 1 < sidesFor(S.steps[S.i]).length) return enterStep(S.i, S.side + 1);
+    if (S.side + 1 < sidesFor(S.steps[S.i]).length) return enterStep(S.i, S.side + 1, "switch");
     advanceSet();
   }
   function advanceSet(complete = true) {
     if (complete) S.completed.add(S.i);
     if (S.i >= S.steps.length - 1) return finish();
-    enterStep(S.i + 1);
+    enterStep(S.i + 1, 0, complete ? "complete" : "skip");
   }
   function back() {
-    if (S.side > 0) return enterStep(S.i, S.side - 1);
+    if (S.side > 0) return enterStep(S.i, S.side - 1, "back");
     if (S.i === 0) return;
     const previous = S.i - 1;
-    enterStep(previous, Math.max(0, sidesFor(S.steps[previous]).length - 1));
+    enterStep(previous, Math.max(0, sidesFor(S.steps[previous]).length - 1), "back");
   }
   function quit(sure = false) {
     if (!sure && !confirm("Quit this workout?")) return;
@@ -1546,7 +1596,7 @@
     }
     beep(523, 0.15); setTimeout(() => beep(659, 0.15), 160); setTimeout(() => beep(784, 0.3), 320);
     endSession();
-    $("doneTitle").textContent = `${S.day.title} done!`;
+    $("doneWorkout").textContent = S.day.title;
     const total = S.steps.length;
     $("doneSub").textContent = `${S.completed.size} of ${total} ${total === 1 ? "set" : "sets"} complete. Nice work!`;
     const st = streak();
@@ -1555,6 +1605,7 @@
     if (!S.day.custom) focus = PLAN_INDEX;
     renderFeel(null);
     show("done");
+    $("doneTitle").focus({ preventScroll: true });
   }
 
   const curMove = () => S.steps[S.i].key;
@@ -1564,7 +1615,6 @@
     const k = curMove();
     if (!confirm(`Never show "${EX[k].name}" again?`)) return;
     notForMe(k);
-    flash("WON'T SHOW AGAIN");
     advanceSet(false);
   }
   function flash(text) {
@@ -1675,7 +1725,7 @@
     // text fields keep their keys; a focused slider keeps its arrows but still lets Esc go back
     if ((tgt.tagName === "INPUT" && (tgt.type !== "range" || e.key !== "Escape")) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help, #pvRounds button, #roundsPick button")) return;
+    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help, #pvRounds button, #roundsPick button, #sessionToolsToggle, #sessionTools button")) return;
     if (view === "home") {
       if (welcomeOpen()) {
         if (k === "Escape") { e.preventDefault(); closeWelcome(); }

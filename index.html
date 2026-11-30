@@ -208,6 +208,24 @@
       <div class="progress" id="progress" aria-hidden="true"></div>
     </div>
 
+    <div class="workout-cue" id="workoutCue" role="status" aria-atomic="true"></div>
+    <template id="workoutCueTemplate">
+      <div class="workout-cue-beat">
+        <div class="cue-confirmation">
+          <p class="cue-headline"></p>
+          <p class="cue-detail"></p>
+        </div>
+        <div class="cue-next">
+          <p class="cue-label"></p>
+          <h2 id="exName"></h2>
+          <div class="cue-next-meta">
+            <p class="ex-reps" id="exReps"></p>
+            <p id="sideLabel"></p>
+          </div>
+        </div>
+      </div>
+    </template>
+
     <div class="stage">
       <div class="video-wrap" id="videoWrap">
         <div class="video-box" id="videoBox">
@@ -218,17 +236,13 @@
       </div>
 
       <div class="panel" id="panel">
-        <div class="phase" id="phase" aria-live="polite"></div>
-        <h2 class="ex-name" id="exName"></h2>
-        <div class="ex-reps" id="exReps"></div>
+        <div class="phase" id="phase"></div>
         <section class="exercise-sets" aria-label="Sets for this exercise">
           <div id="exerciseSet" class="exercise-set-current"></div>
           <div id="exerciseSetBadges" class="exercise-set-badges"></div>
-          <div id="lastSet" class="last-set hidden"></div>
-          <div id="restGuide" class="last-set hidden">Rest 30–60 sec between exercises, longer if needed.</div>
+          <div id="restGuide" class="rest-guide hidden">Rest 30–60 sec between exercises, longer if needed.</div>
         </section>
         <div class="badges" id="badges"></div>
-        <div class="side-label hidden" id="sideLabel"></div>
         <ul class="cues" id="cues"></ul>
         <div class="tip hidden" id="tip"></div>
       </div>
@@ -238,19 +252,23 @@
 
     <div class="controls">
       <button class="ctl" id="backBtn"><span class="ic">◀</span><span>Back</span></button>
-      <button class="ctl primary" id="nextBtn"><span class="ic">✓</span><span id="nextTxt">Done – Next</span></button>
-      <button class="ctl small" id="favBtn"><span class="ic" id="favIc">♡</span><span>Favorite</span></button>
-      <button class="ctl small" id="nopeBtn"><span class="ic">⊘</span><span>Not for me</span></button>
-      <button class="ctl small" id="altBtn"><span class="ic">↻</span><span>Other video</span></button>
-      <button class="ctl small" id="fsBtn"><span class="ic">⛶</span><span>Full screen</span></button>
+      <button class="ctl primary" id="nextBtn" title="Next (Space)" aria-keyshortcuts="Space Enter">Next</button>
+      <button class="ctl session-tools-toggle" id="sessionToolsToggle" aria-expanded="false" aria-controls="sessionTools">More</button>
+      <div class="session-tools" id="sessionTools">
+        <button class="ctl small" id="favBtn"><span class="ic" id="favIc">♡</span><span>Favorite</span></button>
+        <button class="ctl small" id="nopeBtn"><span class="ic">⊘</span><span>Not for me</span></button>
+        <button class="ctl small" id="altBtn"><span class="ic">↻</span><span>Other video</span></button>
+        <button class="ctl small" id="fsBtn"><span class="ic">⛶</span><span>Full screen</span></button>
+      </div>
     </div>
   </main>
 
   <!-- DONE -->
   <main id="done" class="view hidden">
     <div class="done-card">
-      <div class="done-kicker">WORKOUT COMPLETE</div>
-      <h1 id="doneTitle">Great job!</h1>
+      <div class="done-mark" aria-hidden="true">✓</div>
+      <div class="done-kicker" id="doneWorkout"></div>
+      <h1 id="doneTitle" tabindex="-1">Workout complete!</h1>
       <p id="doneSub"></p>
       <p class="muted" id="doneNext"></p>
       <div class="feel">
