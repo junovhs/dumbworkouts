@@ -20,6 +20,10 @@
       <div class="stats" id="stats"></div>
     </header>
 
+    <nav class="mobile-home-actions" aria-label="Workout shortcuts">
+      <button class="hud-btn" id="mobilePlanBtn" type="button">My Plan</button>
+      <button class="hud-btn" id="mobileBuildBtn" type="button">Build a workout</button>
+    </nav>
     <section class="carousel" id="carousel" aria-label="Choose a workout day"></section>
 
     <footer class="hud-bottom">
@@ -79,10 +83,22 @@
     <div class="ambient"></div>
     <header class="menu-head">
       <button class="hud-btn" id="pvBack">◀ Back</button>
-      <div class="pv-head"><h1>My Plan</h1><span id="pvSub"></span><span id="pvFormGuide">Use 20 lb dumbbells where comfortable. Keep reps controlled and skip movements that aggravate your shoulder.</span></div>
+      <div class="pv-head"><h1>My Plan</h1></div>
       <div class="menu-rounds"><span id="pvRoundLabel">Rounds</span><div class="seg" id="pvRounds" role="group" aria-labelledby="pvRoundLabel"></div><details class="setting-help" data-help="rounds"><summary aria-label="Help with My Plan rounds">?</summary></details></div>
     </header>
     <div class="pv-body">
+      <section class="pv-quick" id="pvQuick" aria-labelledby="pvQuickTitle">
+        <div class="pv-quick-copy">
+          <p id="pvQuickDay"></p>
+          <h2 id="pvQuickTitle"></h2>
+          <p id="pvQuickSets"></p>
+        </div>
+        <button class="big-btn" id="pvQuickStart" type="button">Start workout</button>
+      </section>
+      <div class="pv-guidance">
+        <p id="pvSub"></p>
+        <p id="pvFormGuide">Use 20 lb dumbbells where comfortable. Keep reps controlled and skip movements that aggravate your shoulder.</p>
+      </div>
       <div class="workout-order" id="planOrder">
         <div class="seg" role="group" aria-label="Workout order">
           <button type="button" data-order="circuit" aria-pressed="true">Circuit</button>

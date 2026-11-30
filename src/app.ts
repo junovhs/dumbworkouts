@@ -924,17 +924,29 @@
   }
 
   let pvFocus = 0;
+  const pvOpenRounds = new Map<number, boolean>();
   function openPlanView() {
     stopPreview();
     refreshPlan();
     const sug = suggestedDay();
     pvFocus = Math.max(0, sug - 1);
+    pvOpenRounds.clear();
     show("planview");
     document.documentElement.style.setProperty("--accent", PLAN_CARD.color);
     renderPlanView();
+    window.scrollTo(0, 0);
   }
+  const planSetSummary = (rounds: number, sets: number) =>
+    `${settings.setOrder === "circuit" ? `${rounds} ${rounds === 1 ? "round" : "rounds"} · ` : ""}${sets} ${sets === 1 ? "set" : "sets"}`;
   function renderPlanView() {
     const days = program(), sug = suggestedDay(), done = days.filter((d) => doneThisWeek(d.n)).length;
+    const upcoming = days.find((day) => day.n === sug) ?? days[0];
+    const upcomingRounds = roundsFor(upcoming);
+    $("pvQuick").style.setProperty("--c", upcoming.color);
+    $("pvQuickDay").textContent = `${done === days.length ? "Next week" : "Up next"} · ${dayLabel(upcoming)}`;
+    $("pvQuickTitle").textContent = upcoming.title;
+    $("pvQuickSets").textContent = planSetSummary(upcomingRounds, upcoming.moves.length * upcomingRounds);
+    $("pvQuickStart").onclick = () => startSession(upcoming);
     renderWorkoutOrder("planOrder", renderPlanView);
     $("pvSub").textContent = plan ? `${FOCUS_LABEL[plan.answers.focus]} · ${days.length} days a week · do them in order`
       : "Rest 30–60 sec between exercises, longer if needed. Rest days are Wednesday, Saturday and Sunday.";
@@ -951,13 +963,19 @@
           <div class="pv-top"><span class="pv-n">${dayLabel(d)}</span>${dn ? `<span class="pv-when">${fmtDate(dn.date)}</span>` : d.n === sug ? '<span class="pv-next">UP NEXT</span>' : ""}</div>
           <h2>${d.title.replace(/ \+ /g, "<br>+ ")}</h2>
         </div>
-        <div class="pv-meta"><strong>${settings.setOrder === "circuit" ? `${rounds} ${rounds === 1 ? "round" : "rounds"} · ` : ""}${steps.length} sets</strong><span>${dumbbellRange(d)}</span></div>
-        <div class="pv-moves">${planSetList(d, steps)}</div>
-        <button class="pv-go">${dn ? "Do it again" : "Start"}</button>
+        <div class="pv-meta"><strong>${planSetSummary(rounds, steps.length)}</strong><span>${dumbbellRange(d)}</span></div>
+        <button class="pv-go" type="button" data-i="${i}">${dn ? "Do it again" : "Start"}</button>
+        <details class="pv-preview" data-day="${d.n}"${(pvOpenRounds.get(d.n) ?? !matchMedia("(max-width: 700px)").matches) ? " open" : ""}>
+          <summary>${settings.setOrder === "circuit" ? "View rounds" : "View sets"}</summary>
+          <div class="pv-moves">${planSetList(d, steps)}</div>
+        </details>
       </article>`;
     }).join("");
     $("pvDays").querySelectorAll<HTMLImageElement>("img").forEach((img) => setImg(img, previewVideo(img.dataset.k)));
-    $("pvDays").querySelectorAll<UIElement>(".pv-day").forEach((el) => (el.onclick = () => startSession(program()[+el.dataset.i])));
+    $("pvDays").querySelectorAll<UIElement>(".pv-go").forEach((button) => (button.onclick = () => startSession(days[+button.dataset.i])));
+    $("pvDays").querySelectorAll<HTMLDetailsElement>(".pv-preview").forEach((preview) => {
+      preview.ontoggle = () => pvOpenRounds.set(Number(preview.dataset.day), preview.open);
+    });
     $("pvEdit").classList.toggle("focused", pvFocus === days.length);
     $("pvEdit").innerHTML = `
       <span class="pv-edit-ic">${plan ? "✎" : "＋"}</span>
@@ -977,10 +995,14 @@
     pvFocus = (pvFocus + dir + n) % n;
     sfx("move");
     renderPlanView();
+    const selected = pvFocus === n - 1 ? $("pvEdit") : $("pvDays").querySelector<HTMLElement>(`.pv-day[data-i="${pvFocus}"]`);
+    selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   function pvActivate() { pvFocus === program().length ? openWizard() : startSession(program()[pvFocus]); }
   $("pvBack").onclick = () => { show("home"); renderHome(); };
   $("pvEdit").onclick = openWizard;
+  $("mobilePlanBtn").onclick = openPlanView;
+  $("mobileBuildBtn").onclick = openMenu;
 
   // ---------- preferences learned from use ----------
   const favs = (): string[] => store.get<string[]>("favs", []);
@@ -1725,7 +1747,10 @@
     // text fields keep their keys; a focused slider keeps its arrows but still lets Esc go back
     if ((tgt.tagName === "INPUT" && (tgt.type !== "range" || e.key !== "Escape")) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if ((k === "Enter" || k === " ") && tgt.closest?.(".workout-order button, .setting-help, #pvRounds button, #roundsPick button, #sessionToolsToggle, #sessionTools button")) return;
+    if (k === "Enter" || k === " ") {
+      const localControl = tgt.closest?.(".workout-order button, .setting-help, #roundsPick button, #sessionToolsToggle, #sessionTools button, .mobile-home-actions button");
+      if (localControl || (view === "planview" && tgt.closest?.("button, summary, a"))) return;
+    }
     if (view === "home") {
       if (welcomeOpen()) {
         if (k === "Escape") { e.preventDefault(); closeWelcome(); }
@@ -1855,7 +1880,7 @@
   // Keep keyboard focus out of buttons so Space/Enter always go to our handler.
   document.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
-    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog, .workout-order, #picker")) b.blur();
+    if (b && b.id !== "accountBtn" && !b.closest("#accountDialog, .workout-order, #picker, #planview, .mobile-home-actions")) b.blur();
   });
 
   $("nextBtn").onclick = next;
